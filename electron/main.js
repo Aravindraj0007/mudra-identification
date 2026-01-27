@@ -12,7 +12,10 @@ let pythonProcess = null;
 let isPythonReady = false;
 let detectQueue = [];
 
-const VENV_PYTHON = path.join(__dirname, '../ml/venv/bin/python');
+// Platform-specific Python path
+const VENV_PYTHON = process.platform === 'win32' 
+    ? path.join(__dirname, '../ml/venv/Scripts/python.exe')
+    : path.join(__dirname, '../ml/venv/bin/python');
 const SCRIPT_PATH = path.join(__dirname, '../ml/mudra_inference.py');
 
 function spawnPythonProcess() {

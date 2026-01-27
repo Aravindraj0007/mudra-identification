@@ -4,6 +4,8 @@ import base64
 import cv2
 import numpy as np
 import logging
+import os
+from pathlib import Path
 from ultralytics import YOLO
 
 logging.basicConfig(stream=sys.stderr, level=logging.INFO)
@@ -11,10 +13,23 @@ logger = logging.getLogger('mudra_inference')
 
 def main():
     try:
+        # Get absolute path to model file
+        script_dir = Path(__file__).parent
+        model_path = script_dir / 'models' / 'final.pt'
+        
+        logger.info(f"Script directory: {script_dir}")
+        logger.info(f"Model path: {model_path}")
+        
+        # Check if model file exists
+        if not model_path.exists():
+            logger.error(f"Model file not found at: {model_path}")
+            logger.error(f"Please ensure final.pt is in the ml/models/ directory")
+            print(json.dumps({"error": f"Model file not found: {model_path}"}), flush=True)
+            sys.exit(1)
+        
         # Load model
-        model_path = 'ml/models/final.pt'
         logger.info(f"Loading model from {model_path}...")
-        model = YOLO(model_path)
+        model = YOLO(str(model_path))
         logger.info("Model loaded successfully")
 
         # Ready signal

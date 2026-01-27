@@ -795,8 +795,49 @@
                 if (!modelReady) { alert('Model loading...'); return; }
                 video = $('webcam');
 
+                // Try to get the default back camera first, fallback to any camera
                 navigator.mediaDevices.getUserMedia({
-                    video: { width: { ideal: 640 }, height: { ideal: 480 } }
+                    video: { 
+                        width: { ideal: 640 }, 
+                        height: { ideal: 480 },
+                        facingMode: 'user' // Try front camera first
+                    }
+                }).catch(() => {
+                    // If facingMode fails, try without it
+                    return navigator.mediaDevices.getUserMedia({
+                        video: { 
+                            width: { ideal: 640 }, 
+                            height: { ideal: 480 }
+                        }
+                    });
+                }).catch(() => {
+                    // If still fails, enumerate devices and try specific camera
+                    return navigator.mediaDevices.enumerateDevices()
+                        .then(devices => {
+                            const videoDevices = devices.filter(device => device.kind === 'videoinput');
+                            console.log('Available cameras:', videoDevices.map(d => d.label));
+                            
+                            // Try to find a real camera (not DroidCam or virtual)
+                            const realCamera = videoDevices.find(d => 
+                                !d.label.toLowerCase().includes('droidcam') &&
+                                !d.label.toLowerCase().includes('virtual') &&
+                                !d.label.toLowerCase().includes('obs')
+                            );
+                            
+                            const deviceId = realCamera ? realCamera.deviceId : videoDevices[0]?.deviceId;
+                            
+                            if (!deviceId) {
+                                throw new Error('No camera found');
+                            }
+                            
+                            return navigator.mediaDevices.getUserMedia({
+                                video: { 
+                                    deviceId: { exact: deviceId },
+                                    width: { ideal: 640 }, 
+                                    height: { ideal: 480 }
+                                }
+                            });
+                        });
                 }).then(stream => {
                     video.srcObject = stream;
                     video.play();
@@ -815,7 +856,10 @@
                     running = true;
                     requestAnimationFrame(loop);
 
-                }).catch(err => alert('Camera: ' + err.message));
+                }).catch(err => {
+                    console.error('Camera error:', err);
+                    alert('Camera Error: ' + err.message + '\n\nPlease ensure:\n1. A real camera is connected\n2. Camera permissions are granted\n3. No other app is using the camera\n4. DroidCam or virtual cameras are disabled');
+                });
             }
 
             function stop() {

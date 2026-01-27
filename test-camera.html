@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Camera Test - Mudra Academy</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        select {
+            width: 100%;
+            padding: 10px;
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+        video {
+            width: 100%;
+            max-width: 640px;
+            border: 2px solid #333;
+            border-radius: 8px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            background: #8B2942;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #6d1f33;
+        }
+        .info {
+            background: #f0f0f0;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .camera-list {
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎥 Camera Test Tool</h1>
+    <p>Use this page to test which camera works for mudra detection</p>
+
+    <div class="info">
+        <h3>Available Cameras:</h3>
+        <div id="cameraList" class="camera-list">Loading...</div>
+    </div>
+
+    <label for="cameraSelect"><strong>Select Camera:</strong></label>
+    <select id="cameraSelect">
+        <option>Loading cameras...</option>
+    </select>
+
+    <button onclick="startCamera()">Start Camera</button>
+    <button onclick="stopCamera()">Stop Camera</button>
+
+    <br><br>
+    <video id="video" autoplay playsinline></video>
+
+    <div class="info" id="currentCamera">
+        <strong>Current Camera:</strong> None
+    </div>
+
+    <script>
+        let currentStream = null;
+        let cameras = [];
+
+        async function loadCameras() {
+            try {
+                // Request permission first
+                await navigator.mediaDevices.getUserMedia({ video: true });
+                
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                cameras = devices.filter(device => device.kind === 'videoinput');
+                
+                const select = document.getElementById('cameraSelect');
+                const list = document.getElementById('cameraList');
+                
+                select.innerHTML = '';
+                list.innerHTML = '';
+                
+                if (cameras.length === 0) {
+                    select.innerHTML = '<option>No cameras found</option>';
+                    list.innerHTML = '<p style="color: red;">No cameras detected!</p>';
+                    return;
+                }
+                
+                cameras.forEach((camera, index) => {
+                    const option = document.createElement('option');
+                    option.value = camera.deviceId;
+                    option.textContent = `${index + 1}. ${camera.label || `Camera ${index + 1}`}`;
+                    select.appendChild(option);
+                    
+                    const div = document.createElement('div');
+                    div.style.padding = '5px 0';
+                    div.style.borderBottom = '1px solid #eee';
+                    div.innerHTML = `
+                        <strong>${index + 1}.</strong> ${camera.label || `Unknown Camera ${index + 1}`}<br>
+                        <small style="color: #666;">ID: ${camera.deviceId.substring(0, 20)}...</small>
+                        ${camera.label.toLowerCase().includes('droidcam') ? '<span style="color: red;"> ⚠️ Virtual Camera</span>' : ''}
+                        ${camera.label.toLowerCase().includes('obs') ? '<span style="color: red;"> ⚠️ Virtual Camera</span>' : ''}
+                    `;
+                    list.appendChild(div);
+                });
+                
+                console.log('Available cameras:', cameras);
+            } catch (err) {
+                console.error('Error loading cameras:', err);
+                document.getElementById('cameraList').innerHTML = 
+                    '<p style="color: red;">Error: ' + err.message + '</p>';
+            }
+        }
+
+        async function startCamera() {
+            const select = document.getElementById('cameraSelect');
+            const deviceId = select.value;
+            const video = document.getElementById('video');
+            
+            stopCamera();
+            
+            try {
+                const constraints = {
+                    video: {
+                        deviceId: deviceId ? { exact: deviceId } : undefined,
+                        width: { ideal: 640 },
+                        height: { ideal: 480 }
+                    }
+                };
+                
+                currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+                video.srcObject = currentStream;
+                
+                const selectedCamera = cameras.find(c => c.deviceId === deviceId);
+                document.getElementById('currentCamera').innerHTML = 
+                    '<strong>Current Camera:</strong> ' + (selectedCamera?.label || 'Default Camera');
+                
+                console.log('Camera started:', selectedCamera?.label);
+            } catch (err) {
+                console.error('Error starting camera:', err);
+                alert('Error: ' + err.message);
+            }
+        }
+
+        function stopCamera() {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+                document.getElementById('video').srcObject = null;
+                document.getElementById('currentCamera').innerHTML = 
+                    '<strong>Current Camera:</strong> None';
+            }
+        }
+
+        // Load cameras on page load
+        window.addEventListener('load', loadCameras);
+    </script>
+</body>
+</html>
