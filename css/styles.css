@@ -1987,6 +1987,79 @@ p {
     cursor: pointer;
 }
 
+/* --- Weekly plan card --- */
+.chat-plan-card {
+    align-self: stretch;
+    background: var(--color-light);
+    border: 1px solid rgba(139, 41, 66, 0.2);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    color: var(--color-dark);
+    box-shadow: var(--shadow-sm);
+}
+
+.plan-card-title {
+    font-family: var(--font-heading);
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--color-primary);
+    margin-bottom: 4px;
+}
+
+.plan-card-summary,
+.plan-card-focus,
+.plan-card-note {
+    margin: 4px 0;
+}
+
+.plan-card-focus {
+    font-weight: 600;
+}
+
+.plan-card-note {
+    color: var(--color-gray);
+    font-style: italic;
+}
+
+.chat-plan-card .plan-card-days {
+    margin: 8px 0;
+    padding-left: 16px;
+}
+
+.chat-plan-card .plan-card-days li {
+    margin-bottom: 4px;
+}
+
+.plan-card-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.plan-btn {
+    flex: 1;
+    padding: 8px 10px;
+    border: 1px solid var(--color-gray-light);
+    border-radius: var(--radius-md);
+    background: white;
+    color: var(--color-dark);
+    font: inherit;
+    cursor: pointer;
+}
+
+.plan-btn.primary {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: white;
+}
+
+.plan-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
 .chat-tool-note {
     align-self: center;
     font-family: var(--font-body);

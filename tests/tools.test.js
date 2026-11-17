@@ -30,7 +30,7 @@ function setup() {
 
 test('declarations are well formed', () => {
     const names = TOOL_DECLARATIONS.map(d => d.name);
-    assert.deepEqual(names, ['lookup_mudra', 'compare_mudras', 'get_user_progress', 'update_profile', 'start_detection', 'get_live_feedback', 'start_quiz', 'save_session_notes']);
+    assert.deepEqual(names, ['lookup_mudra', 'compare_mudras', 'get_user_progress', 'update_profile', 'start_detection', 'get_live_feedback', 'start_quiz', 'plan_practice', 'review_plan', 'get_today_session', 'save_session_notes']);
     for (const d of TOOL_DECLARATIONS) assert.equal(d.parameters.type, 'object');
 });
 

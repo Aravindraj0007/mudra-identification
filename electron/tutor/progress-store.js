@@ -7,15 +7,17 @@
 const fs = require('fs');
 const { computeLearner, describeActivity } = require('./learner-model');
 const { writeFileAtomic } = require('./safe-write');
+const { todaySession, weekStartFor } = require('../planner/today');
 
-const CAPS = { attempts: 2000, quizzes: 200, notes: 100, activities: 3000 };
+const CAPS = { attempts: 2000, quizzes: 200, notes: 100, activities: 3000, plans: 20 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVITY_TYPES = ['library_view', 'live_detect', 'flashcard', 'quiz_question', 'sequence'];
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 const emptyData = () => ({
-    version: 2, attempts: [], quizzes: [], notes: [], activities: [], struggles: {}, profile: {},
+    version: 3, attempts: [], quizzes: [], notes: [], activities: [], struggles: {}, profile: {},
+    plans: [], pendingPlanWeek: null,
 });
 
 function localDateKey(ts) {
@@ -48,6 +50,8 @@ function createProgressStore(filePath, {
                 activities: arr(parsed.activities),
                 struggles: obj(parsed.struggles),
                 profile: obj(parsed.profile),
+                plans: arr(parsed.plans),
+                pendingPlanWeek: typeof parsed.pendingPlanWeek === 'string' ? parsed.pendingPlanWeek : null,
             };
         } catch (e) {
             try { fs.renameSync(filePath, `${filePath}.bak`); } catch (_) { /* ignore */ }
@@ -146,6 +150,33 @@ function createProgressStore(filePath, {
         return { ok: true, profile: getProfile() };
     }
 
+    // ---- Weekly practice plans (drafted by the Python LangGraph planner) ----
+
+    function savePlan(plan) {
+        if (!plan || typeof plan.week_start !== 'string' || !Array.isArray(plan.days)) {
+            return { ok: false, error: 'invalid plan' };
+        }
+        data.plans = data.plans.filter(p => p.week_start !== plan.week_start);
+        if (data.pendingPlanWeek === plan.week_start) data.pendingPlanWeek = null;
+        push('plans', { ...plan, approvedAt: new Date(now()).toISOString() });
+        return { ok: true };
+    }
+
+    function getPlanForWeek(weekStart) {
+        return data.plans.find(p => p.week_start === weekStart) || null;
+    }
+
+    function setPendingPlanWeek(weekStart) {
+        data.pendingPlanWeek = typeof weekStart === 'string' ? weekStart : null;
+        save();
+    }
+
+    const getPendingPlanWeek = () => data.pendingPlanWeek;
+
+    function getTodaySession() {
+        return todaySession(getPlanForWeek(weekStartFor(now())), data, now());
+    }
+
     function streakDays() {
         const days = new Set([...data.attempts, ...data.quizzes, ...data.activities].map(x => localDateKey(x.ts)));
         if (days.size === 0) return 0;
@@ -202,12 +233,16 @@ function createProgressStore(filePath, {
             recentActivity: data.activities.slice(-10).map(describeActivity),
             recentQuizzes: data.quizzes.slice(-3).map(fmt),
             recentNotes: data.notes.slice(-3).map(fmt),
+            todaySession: getTodaySession(),
+            planAwaitingApproval: data.pendingPlanWeek === weekStartFor(now()),
         };
     }
 
     return {
         recordAttempt, recordActivity, recordQuiz, recordStruggles, saveNote,
-        getProfile, updateProfile, getSummary, _data: () => data,
+        getProfile, updateProfile, getSummary,
+        savePlan, getPlanForWeek, setPendingPlanWeek, getPendingPlanWeek, getTodaySession,
+        _data: () => data,
     };
 }
 

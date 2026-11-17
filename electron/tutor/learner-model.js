@@ -160,6 +160,7 @@ function buildSnapshot(summary, { now = Date.now() } = {}) {
     const totalActivity = summary.totalAttempts + (summary.totalActivities || 0);
     if (totalActivity === 0) {
         lines.push('Brand-new student: no activity recorded yet.');
+        appendPlanLines(lines, summary);
         return lines.join('\n');
     }
 
@@ -183,7 +184,20 @@ function buildSnapshot(summary, { now = Date.now() } = {}) {
     if (summary.recentActivity?.length) lines.push(`Recent: ${summary.recentActivity.slice(-5).join('; ')}`);
     const note = summary.recentNotes?.[summary.recentNotes.length - 1];
     if (note) lines.push(`Last session note: ${note.summary}`);
+    appendPlanLines(lines, summary);
     return lines.join('\n');
+}
+
+function appendPlanLines(lines, summary) {
+    const t = summary.todaySession;
+    if (t) {
+        const items = t.items.map(i => `${i.activity} ${i.mudras.join('/')} ${i.minutes}min${i.done ? ' (done)' : ''}`);
+        lines.push(`Weekly plan, day ${t.day}/7 — today: ${items.join('; ') || 'rest day'} [${t.doneCount}/${t.total} done]`);
+    } else if (summary.planAwaitingApproval) {
+        lines.push('A weekly plan draft is waiting for the student to approve (use plan_practice to show it again).');
+    } else {
+        lines.push('No weekly plan this week (offer one with plan_practice if they want structure).');
+    }
 }
 
 module.exports = { computeLearner, buildSnapshot, describeActivity, statusFor, STATUSES, REVIEW_AFTER_DAYS };

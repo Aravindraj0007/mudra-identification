@@ -8,6 +8,7 @@ if (require('electron-squirrel-startup')) {
 }
 
 let mainWindow;
+let tutor = null;
 let pythonProcess = null;
 let isPythonReady = false;
 let detectQueue = [];
@@ -166,7 +167,7 @@ app.whenReady().then(async () => {
     spawnPythonProcess().catch(e => console.log('Early spawn failed, will retry on init:', e));
 
     try {
-        require('./tutor').registerTutor({
+        tutor = require('./tutor').registerTutor({
             ipcMain,
             app,
             safeStorage,
@@ -195,4 +196,5 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
     killPythonProcess();
+    if (tutor) tutor.dispose();
 });

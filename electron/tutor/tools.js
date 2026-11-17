@@ -70,6 +70,34 @@ const TOOL_DECLARATIONS = [
         },
     },
     {
+        name: 'plan_practice',
+        description: "Create (or show again) this week's personalised 7-day practice plan. A planning workflow picks focus mudras from the student's progress and drafts the plan; the student then sees a plan card with Approve / Change / Cancel buttons. Summarise the plan briefly in your reply. Use restart only if the student wants a completely new plan.",
+        parameters: {
+            type: 'object',
+            properties: {
+                minutes_per_day: { type: 'integer', description: 'Daily practice time the student wants (5-120). Ask if unknown; default 15.' },
+                restart: { type: 'boolean', description: 'Discard the current draft and plan again' },
+            },
+        },
+    },
+    {
+        name: 'review_plan',
+        description: 'Answer the plan draft that is waiting for approval when the student replies in words: approve it, change it (pass their requested changes as feedback), or cancel it.',
+        parameters: {
+            type: 'object',
+            properties: {
+                action: { type: 'string', enum: ['approve', 'edit', 'cancel'] },
+                feedback: { type: 'string', description: 'Required for edit: what the student wants changed' },
+            },
+            required: ['action'],
+        },
+    },
+    {
+        name: 'get_today_session',
+        description: "Get today's items from the approved weekly plan, with which ones are already done. Use it to guide today's practice (then start_detection / start_quiz for the next item).",
+        parameters: { type: 'object', properties: {} },
+    },
+    {
         name: 'save_session_notes',
         description: 'Save a short summary of this tutoring session (what was practiced, problems seen, next steps) so future sessions can continue from it.',
         parameters: {
@@ -109,8 +137,47 @@ function createLiveState({ now = () => Date.now() } = {}) {
     return { update, frames: () => state.recent, latest: () => state.recent[state.recent.length - 1] || null };
 }
 
-function createToolExecutor({ knowledge, progress, live, setPendingNav, normalize = (s) => s, now = () => Date.now() }) {
+function createToolExecutor({
+    knowledge, progress, live, setPendingNav, planner = null, setPlanCard = () => {},
+    normalize = (s) => s, now = () => Date.now(),
+}) {
+    const plannerOff = { error: 'The practice planner is not available on this installation.' };
+
+    // Keep only what the model needs to describe the plan
+    const forModel = (r) => ({
+        status: r.status,
+        source: r.source,
+        focus: r.focus,
+        plan: r.plan && { title: r.plan.title, summary: r.plan.summary, days: r.plan.days },
+        note: r.status === 'awaiting_approval'
+            ? 'The student sees this draft as a card with Approve / Change / Cancel buttons. Summarise it in 3-4 lines.'
+            : undefined,
+    });
+
     const handlers = {
+        async plan_practice({ minutes_per_day, restart }) {
+            if (!planner) return plannerOff;
+            const result = await planner.start({ minutesPerDay: minutes_per_day, restart });
+            if (result.status === 'awaiting_approval') setPlanCard(result);
+            return forModel(result);
+        },
+
+        async review_plan({ action, feedback }) {
+            if (!planner) return plannerOff;
+            if (!['approve', 'edit', 'cancel'].includes(action)) return { error: 'action must be approve, edit or cancel' };
+            if (action === 'edit' && !(typeof feedback === 'string' && feedback.trim())) {
+                return { error: 'Ask the student what they want changed, then call review_plan with feedback.' };
+            }
+            const result = await planner.resume({ action, feedback });
+            if (result.status === 'awaiting_approval') setPlanCard(result);
+            return forModel(result);
+        },
+
+        get_today_session() {
+            const today = progress.getTodaySession ? progress.getTodaySession() : null;
+            return today || { active: false, reason: 'No approved plan covers today. Offer to create one with plan_practice.' };
+        },
+
         lookup_mudra({ name }) {
             if (typeof name !== 'string' || !name.trim()) return { error: 'name is required' };
             return knowledge.lookup(name);

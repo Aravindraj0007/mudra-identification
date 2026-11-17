@@ -60,6 +60,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
         getSummary: () => ipcRenderer.invoke('progress:getSummary'),
     },
 
+    // Weekly practice planner (Python LangGraph service behind the main process)
+    planner: {
+        /** @param {{action: 'approve'|'edit'|'cancel', feedback?: string}} decision */
+        resume: (decision) => ipcRenderer.invoke('planner:resume', decision),
+        getPending: () => ipcRenderer.invoke('planner:getPending'),
+        today: () => ipcRenderer.invoke('planner:today'),
+    },
+
     // Student profile (name, level, goals, language)
     profile: {
         get: () => ipcRenderer.invoke('profile:get'),

@@ -27,6 +27,9 @@
         compare_mudras: 'compared mudras',
         get_user_progress: 'checked your progress',
         update_profile: 'remembered about you',
+        plan_practice: 'planned your week',
+        review_plan: 'updated your plan',
+        get_today_session: "checked today's plan",
         start_detection: 'opening practice',
         get_live_feedback: 'watched your hand',
         start_quiz: 'opening quiz',
@@ -211,6 +214,82 @@
     }
 
     // ============================================================
+    // WEEKLY PLAN CARD (plan text comes from the LLM: built with textContent only)
+    // ============================================================
+
+    const plannerApi = window.electronAPI && window.electronAPI.planner;
+    const ACTIVITY_NAMES = { ghost: 'Camera practice', quiz: 'Quiz', flashcard: 'Flashcards', sequence: 'Sequence game', library: 'Read in library' };
+    const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
+
+    function removePlanCard() {
+        const old = document.getElementById('chat-plan-card');
+        if (old) old.remove();
+    }
+
+    function renderPlanCard(card) {
+        removePlanCard();
+        if (!card || !card.plan || !Array.isArray(card.plan.days)) return;
+        const box = el('div', 'chat-plan-card');
+        box.id = 'chat-plan-card';
+        box.appendChild(el('div', 'plan-card-title', card.plan.title || 'Your weekly plan'));
+        if (card.plan.summary) box.appendChild(el('p', 'plan-card-summary', card.plan.summary));
+        if (Array.isArray(card.focus) && card.focus.length) {
+            box.appendChild(el('p', 'plan-card-focus', 'Focus: ' + card.focus.map(f => f.name).join(', ')));
+        }
+        const list = el('ul', 'plan-card-days');
+        card.plan.days.forEach(day => {
+            const items = (day.items || []).map(i => `${ACTIVITY_NAMES[i.activity] || i.activity}: ${i.mudras.join(', ')} (${i.minutes} min)`);
+            const li = el('li');
+            li.appendChild(el('strong', null, (DAY_NAMES[day.day - 1] || `Day ${day.day}`) + ' '));
+            li.appendChild(document.createTextNode(items.length ? items.join(' · ') : 'Rest day'));
+            list.appendChild(li);
+        });
+        box.appendChild(list);
+        if (card.source === 'template') box.appendChild(el('p', 'plan-card-note', 'Standard plan (AI drafting was unavailable).'));
+
+        const actions = el('div', 'plan-card-actions');
+        const approve = el('button', 'plan-btn primary', 'Approve');
+        const change = el('button', 'plan-btn', 'Change');
+        const cancel = el('button', 'plan-btn', 'Cancel');
+        [approve, change, cancel].forEach(b => { b.type = 'button'; actions.appendChild(b); });
+        box.appendChild(actions);
+
+        const setBusy = (busy) => [approve, change, cancel].forEach(b => { b.disabled = busy; });
+        approve.addEventListener('click', async () => {
+            setBusy(true);
+            const r = await plannerApi.resume({ action: 'approve' });
+            if (r && r.status === 'approved') {
+                removePlanCard();
+                addNote('Plan saved');
+                addMessage("Your plan is saved! Ask me \"what's today's practice?\" any day and we'll start.", false);
+            } else {
+                setBusy(false);
+                addMessage((r && r.error) || 'Could not save the plan. Please try again.', false);
+            }
+        });
+        change.addEventListener('click', () => {
+            chatInput.value = 'Change the plan: ';
+            chatInput.focus();
+        });
+        cancel.addEventListener('click', async () => {
+            setBusy(true);
+            await plannerApi.resume({ action: 'cancel' });
+            removePlanCard();
+            addNote('Plan discarded');
+        });
+
+        messagesContainer.appendChild(box);
+        scrollToBottom();
+    }
+
+    // ============================================================
     // SETTINGS (API key is sent to the main process and never read back)
     // ============================================================
 
@@ -260,6 +339,8 @@
             const tools = [...new Set(result.toolsUsed || [])].map(t => TOOL_LABELS[t] || t);
             if (tools.length) addNote(`StarLight ${tools.join(' · ')}`);
             addMessage(result.reply, false);
+            if (result.planCard && plannerApi) renderPlanCard(result.planCard);
+            else if ((result.toolsUsed || []).includes('review_plan')) removePlanCard();
 
             if (result.navigating) {
                 updateStatus('Opening...');
@@ -323,6 +404,12 @@
         try {
             const [status, history] = await Promise.all([tutorApi.getStatus(), tutorApi.getHistory()]);
             history.forEach(m => addMessage(m.text, m.role === 'user', m.ts));
+            // Re-show a plan draft that is still waiting for approval (e.g. after page navigation)
+            if (plannerApi) {
+                plannerApi.getPending().then(p => {
+                    if (p && p.status === 'awaiting_approval') renderPlanCard(p);
+                }).catch(() => {});
+            }
             const openedByTutor = new URLSearchParams(window.location.search).get('tutor') === '1';
             if (openedByTutor) toggleChat(true);
             if (!status.hasKey) {

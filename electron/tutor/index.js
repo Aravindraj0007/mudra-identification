@@ -2,8 +2,11 @@
  * Wires the AI tutor (agent + tools + progress store + config) into Electron IPC.
  * This is the only tutor module that depends on Electron.
  */
+const fs = require('fs');
 const path = require('path');
 const { loadDefault } = require('./mudra-knowledge');
+const { createPlannerClient } = require('../planner/planner-client');
+const { createPlannerService } = require('../planner');
 const { createProgressStore } = require('./progress-store');
 const { TOOL_DECLARATIONS, createToolExecutor, createLiveState } = require('./tools');
 const { createAgent } = require('./agent');
@@ -11,6 +14,25 @@ const { createConfig } = require('./config');
 const { buildSnapshot } = require('./learner-model');
 
 const NAV_DELAY_MS = 1500;
+
+/**
+ * Where the Python LangGraph planner lives:
+ * - packaged app: resources/planner-service/planner-service(.exe) built with PyInstaller
+ * - development:  planner/.venv python + planner/planner_service.py
+ */
+function resolvePlannerCommand(appRoot) {
+    const exe = process.platform === 'win32' ? 'planner-service.exe' : 'planner-service';
+    if (process.resourcesPath) {
+        const bundled = path.join(process.resourcesPath, 'planner-service', exe);
+        if (fs.existsSync(bundled)) return { command: bundled, args: [], cwd: path.dirname(bundled) };
+    }
+    const plannerDir = path.join(appRoot, 'planner');
+    const python = process.platform === 'win32'
+        ? path.join(plannerDir, '.venv', 'Scripts', 'python.exe')
+        : path.join(plannerDir, '.venv', 'bin', 'python');
+    if (fs.existsSync(python)) return { command: python, args: ['-I', path.join(plannerDir, 'planner_service.py')], cwd: plannerDir };
+    return null;
+}
 
 function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     const userData = app.getPath('userData');
@@ -26,13 +48,27 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     const live = createLiveState();
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
+    // Python LangGraph planner (spawned lazily; API key passed via env, never stored by Python)
+    const plannerClient = createPlannerClient({
+        resolveCommand: () => resolvePlannerCommand(appRoot),
+        getEnv: () => ({
+            GEMINI_API_KEY: config.getApiKey() || '',
+            GEMINI_MODEL: model,
+            PLANNER_DB: path.join(userData, 'planner-checkpoints.sqlite'),
+        }),
+    });
+    const planner = createPlannerService({ client: plannerClient, progress, knowledge });
+
     let pendingNav = null;
+    let planCard = null;
     const executeTool = createToolExecutor({
         knowledge,
         progress,
         live,
+        planner,
         normalize: normalizeMudraName,
         setPendingNav: (nav) => { pendingNav = nav; },
+        setPlanCard: (card) => { planCard = card; },
     });
 
     const agent = createAgent({
@@ -59,7 +95,10 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
 
     handle('tutor:send', async (text) => {
         pendingNav = null;
+        planCard = null;
         const result = await agent.send(text);
+        if (!result.error && planCard) result.planCard = planCard;
+        planCard = null;
         if (!result.error && pendingNav) {
             const nav = pendingNav;
             pendingNav = null;
@@ -83,11 +122,29 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     handle('profile:get', () => progress.getProfile());
     handle('profile:update', (p) => progress.updateProfile(p));
 
+    // Plan card buttons (deterministic: do not depend on the LLM reading the reply)
+    const plannerCall = async (fn) => {
+        try {
+            return await fn();
+        } catch (e) {
+            console.error('[Planner]', e.message);
+            return { error: e.message };
+        }
+    };
+    handle('planner:resume', (args) => plannerCall(() => planner.resume({
+        action: args?.action, feedback: typeof args?.feedback === 'string' ? args.feedback.slice(0, 500) : '',
+    })));
+    handle('planner:getPending', () => plannerCall(() => planner.getPending()));
+    handle('planner:today', () => planner.today());
+
     on('tutor:liveUpdate', (payload) => live.update(payload));
     on('progress:recordAttempt', (a) => progress.recordAttempt(a));
     on('progress:recordActivity', (a) => progress.recordActivity(a));
 
-    console.log(`[Tutor] Ready (model ${model}, key source: ${config.status().source || 'none'})`);
+    console.log(`[Tutor] Ready (model ${model}, key source: ${config.status().source || 'none'}, ` +
+        `planner: ${resolvePlannerCommand(appRoot) ? 'available' : 'not installed'})`);
+
+    return { dispose: () => plannerClient.stop() };
 }
 
 module.exports = { registerTutor };

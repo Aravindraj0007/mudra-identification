@@ -21,3 +21,10 @@ out/
 .webpack/
 
 ml/venv/
+
+# Python planner (LangGraph)
+planner/.venv/
+planner/build/
+planner/dist/
+*.sqlite
+.pytest_cache/
