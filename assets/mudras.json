@@ -1,0 +1,502 @@
+[
+  {
+    "name": "Pataka",
+    "displayName": "Pataka",
+    "key": "pataka",
+    "category": "single",
+    "translation": "Flag",
+    "meaning": "Beginning of dance, invocation, forest, river, breeze, sky, clouds, command, blessing.",
+    "technique": "All five fingers are fully extended and held straight. Fingers are close together. The thumb is straight and aligned alongside the palm.",
+    "image": "assets/images/Mudras/Pataka.jpg"
+  },
+  {
+    "name": "Tripataka",
+    "displayName": "Tripataka",
+    "key": "tripataka",
+    "category": "single",
+    "translation": "Three-part Flag",
+    "meaning": "Tree, crown, thunderbolt, Indra, power, flame.",
+    "technique": "The ring finger is bent inward more than halfway toward the palm. The other fingers remain fully extended and held together.",
+    "image": "assets/images/Mudras/Tripataka.jpg"
+  },
+  {
+    "name": "Ardhapataka",
+    "displayName": "Ardhapataka",
+    "key": "ardhapataka",
+    "category": "single",
+    "translation": "Half Flag",
+    "meaning": "Leaves, riverbank, horn, writing, precision.",
+    "technique": "The little finger is bent inward toward the palm. The remaining fingers are fully extended and held together.",
+    "image": "assets/images/Mudras/Ardhapataka.jpg"
+  },
+  {
+    "name": "Kartarimukha",
+    "displayName": "Kartarimukha",
+    "key": "kartarimukha",
+    "category": "single",
+    "translation": "Scissor Face",
+    "meaning": "Cutting, separation, lightning, conflict.",
+    "technique": "Index and middle fingers are fully extended and separated. Ring and little fingers are bent inward. Thumb supports them.",
+    "image": "assets/images/Mudras/Kartarimukha.jpg"
+  },
+  {
+    "name": "Mayura",
+    "displayName": "Mayura",
+    "key": "mayura",
+    "category": "single",
+    "translation": "Peacock",
+    "meaning": "Beauty, grace, tilak, wiping tears.",
+    "technique": "The ring finger touches the tip of the thumb. Index, middle, and little fingers are fully extended.",
+    "image": "assets/images/Mudras/Mayura.jpg"
+  },
+  {
+    "name": "Ardhachandra",
+    "displayName": "Ardhachandra",
+    "key": "ardhachandra",
+    "category": "single",
+    "translation": "Half Moon",
+    "meaning": "Moon, blessings, greeting, offering.",
+    "technique": "All fingers are extended and held together. Thumb is stretched outward away from the palm.",
+    "image": "assets/images/Mudras/Ardhachandra.jpg"
+  },
+  {
+    "name": "Arala",
+    "displayName": "Arala",
+    "key": "arala",
+    "category": "single",
+    "translation": "Bent Hand",
+    "meaning": "Drinking nectar or poison, wind, strength.",
+    "technique": "Index finger is bent inward more than halfway. Remaining fingers are fully extended and held together.",
+    "image": "assets/images/Mudras/Arala.jpg"
+  },
+  {
+    "name": "Shukatunda",
+    "displayName": "Shukatunda",
+    "key": "shukatunda",
+    "category": "single",
+    "translation": "Parrot Beak",
+    "meaning": "Shooting arrows, affection, precision.",
+    "technique": "Index finger is bent toward the thumb forming a beak shape. Other fingers remain extended.",
+    "image": "assets/images/Mudras/Sukatunda.jpg"
+  },
+  {
+    "name": "Mushti",
+    "displayName": "Mushti",
+    "key": "mushti",
+    "category": "single",
+    "translation": "Fist",
+    "meaning": "Anger, power, holding weapons.",
+    "technique": "All fingers including thumb are folded tightly inward forming a fist.",
+    "image": "assets/images/Mudras/Musti.jpg"
+  },
+  {
+    "name": "Shikhara",
+    "displayName": "Shikhara",
+    "key": "shikhara",
+    "category": "single",
+    "translation": "Crest",
+    "meaning": "Bow, bell, valor, trident symbol.",
+    "technique": "Thumb is held upright. Other fingers are bent inward toward the palm.",
+    "image": "assets/images/Mudras/Sikharam.jpg"
+  },
+  {
+    "name": "Kapittha",
+    "displayName": "Kapitta",
+    "key": "kapitta",
+    "category": "single",
+    "translation": "Elephant Apple",
+    "meaning": "Holding flowers, devotion, Lakshmi.",
+    "technique": "Index finger is bent to touch the base of the thumb. Other fingers are folded inward.",
+    "image": "assets/images/Mudras/Kapittha.jpg"
+  },
+  {
+    "name": "Katakamukha",
+    "displayName": "Katakamukha",
+    "key": "katakamukha",
+    "category": "single",
+    "translation": "Bracelet Link",
+    "meaning": "Tying garlands, ornaments.",
+    "technique": "Thumb, index, and middle fingers form a circular shape. Ring and little fingers are extended.",
+    "image": "assets/images/Mudras/Katakamukha.jpg"
+  },
+  {
+    "name": "Suchi",
+    "displayName": "Suchi",
+    "key": "suchi",
+    "category": "single",
+    "translation": "Needle",
+    "meaning": "Pointing, number one, pain.",
+    "technique": "Index finger is fully extended upward. Other fingers are bent inward.",
+    "image": "assets/images/Mudras/Suchi.jpg"
+  },
+  {
+    "name": "Chandrakala",
+    "displayName": "Chandrakala",
+    "key": "chandrakala",
+    "category": "single",
+    "translation": "Moon Tip",
+    "meaning": "Moon, elegance, curved forms.",
+    "technique": "Thumb and little finger are extended. Other fingers are bent inward.",
+    "image": "assets/images/Mudras/Chandrakala.jpg"
+  },
+  {
+    "name": "Padmakosha",
+    "displayName": "Padmakosha",
+    "key": "padmakosha",
+    "category": "single",
+    "translation": "Lotus Bud",
+    "meaning": "Flowers, offerings, abundance.",
+    "technique": "All fingers are gently curved inward forming a bud-like hollow shape.",
+    "image": "assets/images/Mudras/Padmakosa.jpg"
+  },
+  {
+    "name": "Sarpashirsha",
+    "displayName": "Sarpashirsha",
+    "key": "sarpashirsha",
+    "category": "single",
+    "translation": "Serpent Head",
+    "meaning": "Snake hood, oil massage, flow.",
+    "technique": "All fingers are curved together forming a serpent hood shape.",
+    "image": "assets/images/Mudras/Sarpashirsa.jpg"
+  },
+  {
+    "name": "Mrigashirsha",
+    "displayName": "Mrigashirsha",
+    "key": "mrigashirsha",
+    "category": "single",
+    "translation": "Deer Head",
+    "meaning": "Deer, innocence, tenderness.",
+    "technique": "Index and middle fingers extended together. Ring and little fingers bent inward.",
+    "image": "assets/images/Mudras/Mrugashirsha-Hasta.jpg"
+  },
+  {
+    "name": "Simhamukha",
+    "displayName": "Simhamukha",
+    "key": "simhamukha",
+    "category": "single",
+    "translation": "Lion Face",
+    "meaning": "Lion, fierceness, pouring liquids.",
+    "technique": "Index finger bent inward. Thumb presses against it. Other fingers folded.",
+    "image": "assets/images/Mudras/Simhamukha.jpg"
+  },
+  {
+    "name": "Kangula",
+    "displayName": "Kangula",
+    "key": "kangula",
+    "category": "single",
+    "translation": "Small Bell",
+    "meaning": "Berries, small fruits, delicacy.",
+    "technique": "Thumb touches middle finger. Other fingers are bent inward.",
+    "image": "assets/images/Mudras/Kangula.jpg"
+  },
+  {
+    "name": "Alapadma",
+    "displayName": "Alapadma",
+    "key": "alapadma",
+    "category": "single",
+    "translation": "Open Lotus",
+    "meaning": "Beauty, bloom, elegance.",
+    "technique": "All fingers are fully spread apart forming an open lotus.",
+    "image": "assets/images/Mudras/Alapadma.jpg"
+  },
+  {
+    "name": "Chatura",
+    "displayName": "Chatura",
+    "key": "chatura",
+    "category": "single",
+    "translation": "Clever Hand",
+    "meaning": "Intelligence, counting, subtlety.",
+    "technique": "Thumb touches ring finger. Other fingers remain extended.",
+    "image": "assets/images/Mudras/Chautra.jpg"
+  },
+  {
+    "name": "Bhramara",
+    "displayName": "Bhramara",
+    "key": "bhramara",
+    "category": "single",
+    "translation": "Bee",
+    "meaning": "Bee, attraction, Manmatha.",
+    "technique": "Middle finger bent inward. Other fingers are fully extended.",
+    "image": "assets/images/Mudras/Bharma.jpg"
+  },
+  {
+    "name": "Hamsasya",
+    "displayName": "Hamsasya",
+    "key": "hamsasya",
+    "category": "single",
+    "translation": "Swan Beak",
+    "meaning": "Thread, pearl, purity.",
+    "technique": "Thumb and index finger touch lightly. Other fingers are extended.",
+    "image": "assets/images/Mudras/Hamsasya.jpg"
+  },
+  {
+    "name": "Hamsapaksha",
+    "displayName": "Hamsapaksha",
+    "key": "hamsapaksha",
+    "category": "single",
+    "translation": "Swan Wing",
+    "meaning": "Sweeping, waves, air.",
+    "technique": "All fingers extended together, hand stretched sideways like a wing.",
+    "image": "assets/images/Mudras/Hamsapaksa.jpg"
+  },
+  {
+    "name": "Sandamsha",
+    "displayName": "Sandamsha",
+    "key": "sandamsha",
+    "category": "single",
+    "translation": "Pincers",
+    "meaning": "Catching, gripping, tension.",
+    "technique": "Index finger and thumb pinch together. Remaining fingers bent inward.",
+    "image": "assets/images/Mudras/Sandamsha.jpg"
+  },
+  {
+    "name": "Mukula",
+    "displayName": "Mukula",
+    "key": "mukula",
+    "category": "single",
+    "translation": "Bud",
+    "meaning": "Eating, fruit, offering.",
+    "technique": "All fingertips including thumb touch together forming a bud.",
+    "image": "assets/images/Mudras/Mukula.jpg"
+  },
+  {
+    "name": "Tamrachuda",
+    "displayName": "Tamrachuda",
+    "key": "tamrachuda",
+    "category": "single",
+    "translation": "Rooster Crest",
+    "meaning": "Rooster, alertness, speed.",
+    "technique": "Ring finger bent inward. Other fingers are extended and held together.",
+    "image": "assets/images/Mudras/Tamracuda.jpg"
+  },
+  {
+    "name": "Trishula",
+    "displayName": "Trishula",
+    "key": "trishula",
+    "category": "single",
+    "translation": "Trident",
+    "meaning": "Shiva, fire, protection.",
+    "technique": "Index, middle, and ring fingers extended upward. Thumb and little finger bent inward.",
+    "image": "assets/images/Mudras/Trisula.jpg"
+  },
+  {
+    "name": "Anjali",
+    "displayName": "Anjali",
+    "key": "anjali",
+    "category": "double",
+    "translation": "Salutation",
+    "meaning": "Prayer, greeting, salutation, respect, devotion to gods.",
+    "technique": "Both palms joined together in front of chest with fingers pointing upward.",
+    "image": "assets/images/Mudras/Anjali.jpg"
+  },
+  {
+    "name": "Kapota",
+    "displayName": "Kapota",
+    "key": "kapota",
+    "category": "double",
+    "translation": "Dove",
+    "meaning": "Acceptance, receiving blessings, obedience, conversation.",
+    "technique": "Anjali with fingers slightly parted and palms cupped like a dove.",
+    "image": "assets/images/Mudras/Kapota.jpg"
+  },
+  {
+    "name": "Karkata",
+    "displayName": "Karkata",
+    "key": "karkata",
+    "category": "double",
+    "translation": "Crab",
+    "meaning": "Crab, stomach, bending body, crowd, comparing.",
+    "technique": "Fingers of both hands interlocked with palms facing inward.",
+    "image": "assets/images/Mudras/Karkata.jpg"
+  },
+  {
+    "name": "Svastika",
+    "displayName": "Svastika",
+    "key": "svastika",
+    "category": "double",
+    "translation": "Auspicious",
+    "meaning": "Auspiciousness, crocodile, beginning of dance.",
+    "technique": "Both hands in Pataka crossed at wrists.",
+    "image": "assets/images/Mudras/Svastika.jpg"
+  },
+  {
+    "name": "Dola",
+    "displayName": "Dola",
+    "key": "dola",
+    "category": "double",
+    "translation": "Swing",
+    "meaning": "Swinging arms, walking, casual movement.",
+    "technique": "Both hands in Pataka hanging loosely by sides.",
+    "image": "assets/images/Mudras/Dola.jpg"
+  },
+  {
+    "name": "Pushpaputa",
+    "displayName": "Puspaputa",
+    "key": "puspaputa",
+    "category": "double",
+    "translation": "Flower Basket",
+    "meaning": "Offering flowers, carrying water, receiving.",
+    "technique": "Both hands cupped together like a basket to hold offerings.",
+    "image": "assets/images/Mudras/Puspaputa.jpg"
+  },
+  {
+    "name": "Utsanga",
+    "displayName": "Utsanga",
+    "key": "utsanga",
+    "category": "double",
+    "translation": "Embrace",
+    "meaning": "Embracing, modesty, shyness, self-hugging.",
+    "technique": "Arms crossed over chest with hands on opposite shoulders.",
+    "image": "assets/images/Mudras/Utsanga.jpg"
+  },
+  {
+    "name": "Shivalinga",
+    "displayName": "Sivalinga",
+    "key": "sivalinga",
+    "category": "double",
+    "translation": "Sacred Symbol",
+    "meaning": "Shiva worship, sacred symbol, divine representation.",
+    "technique": "Left hand flat as base, right hand in Shikhara placed on top.",
+    "image": "assets/images/Mudras/Sivalinga.jpg"
+  },
+  {
+    "name": "Katakavardhana",
+    "displayName": "Katakavardhana",
+    "key": "katakavardhana",
+    "category": "double",
+    "translation": "Coronation",
+    "meaning": "Coronation, marriage, worship, blessing.",
+    "technique": "Both hands in Katakamukha, one above the other.",
+    "image": "assets/images/Mudras/Katakavardhana.jpg"
+  },
+  {
+    "name": "Kartarisvastika",
+    "displayName": "Kartarisvastika",
+    "key": "kartarisvastika",
+    "category": "double",
+    "translation": "Crossed Scissors",
+    "meaning": "Trees, branches, hills, separation.",
+    "technique": "Both hands in Kartarimukha crossed at wrists.",
+    "image": "assets/images/Mudras/Kartarisvastika.jpg"
+  },
+  {
+    "name": "Sakata",
+    "displayName": "Sakata",
+    "key": "sakata",
+    "category": "double",
+    "translation": "Cart",
+    "meaning": "Cart, demon, rakshasas, carrying heavy objects.",
+    "technique": "Both hands in Mushti with index fingers extended toward each other.",
+    "image": "assets/images/Mudras/Sakata.jpg"
+  },
+  {
+    "name": "Shankha",
+    "displayName": "Sankha",
+    "key": "sankha",
+    "category": "double",
+    "translation": "Conch Shell",
+    "meaning": "Conch shell, Vishnu, divine sound, auspiciousness.",
+    "technique": "Left thumb enclosed by right hand fingers, representing a conch.",
+    "image": "assets/images/Mudras/Sankha.jpg"
+  },
+  {
+    "name": "Chakra",
+    "displayName": "Chakra",
+    "key": "chakra",
+    "category": "double",
+    "translation": "Wheel",
+    "meaning": "Wheel, Vishnu's discus, circular motion.",
+    "technique": "Both hands in Ardhachandra with thumbs and index fingers touching to form a wheel.",
+    "image": "assets/images/Mudras/Chakra.jpg"
+  },
+  {
+    "name": "Pasha",
+    "displayName": "Pasa",
+    "key": "pasa",
+    "category": "double",
+    "translation": "Noose",
+    "meaning": "Noose, rope, chain, binding, bondage.",
+    "technique": "Index fingers of both hands interlocked forming a chain.",
+    "image": "assets/images/Mudras/Pasa.jpg"
+  },
+  {
+    "name": "Kilaka",
+    "displayName": "Kilaka",
+    "key": "kilaka",
+    "category": "double",
+    "translation": "Bond",
+    "meaning": "Bond, love, affection, strong connection.",
+    "technique": "Little fingers interlocked with other fingers extended.",
+    "image": "assets/images/Mudras/Kilaka.jpg"
+  },
+  {
+    "name": "Matsya",
+    "displayName": "Matsya",
+    "key": "matsya",
+    "category": "double",
+    "translation": "Fish",
+    "meaning": "Fish, Vishnu's avatar, swimming, water.",
+    "technique": "One hand placed on back of the other, thumbs extended as fins.",
+    "image": "assets/images/Mudras/Matsya.jpg"
+  },
+  {
+    "name": "Kurma",
+    "displayName": "Kurma",
+    "key": "kurma",
+    "category": "double",
+    "translation": "Tortoise",
+    "meaning": "Tortoise, Vishnu's avatar, stability, patience.",
+    "technique": "Fingers interlocked with thumbs extended as head and tail.",
+    "image": "assets/images/Mudras/Kurma.jpg"
+  },
+  {
+    "name": "Varaha",
+    "displayName": "Varaha",
+    "key": "varaha",
+    "category": "double",
+    "translation": "Boar",
+    "meaning": "Boar, Vishnu's avatar, strength, rescue.",
+    "technique": "One hand in Mrigashirsha placed over the other in Ardhachandra.",
+    "image": "assets/images/Mudras/Varaha.jpg"
+  },
+  {
+    "name": "Garuda",
+    "displayName": "Garuda",
+    "key": "garuda",
+    "category": "double",
+    "translation": "Eagle",
+    "meaning": "Eagle, Vishnu's vehicle, bird, flying.",
+    "technique": "Thumbs interlocked with palms facing outward, fingers spread as wings.",
+    "image": "assets/images/Mudras/Garuda.jpg"
+  },
+  {
+    "name": "Nagabandha",
+    "displayName": "Nagabandha",
+    "key": "nagabandha",
+    "category": "double",
+    "translation": "Serpent Bond",
+    "meaning": "Two serpents intertwined, bond, union.",
+    "technique": "Both hands in Sarpashirsha crossed at wrists.",
+    "image": "assets/images/Mudras/Nagabandha.jpg"
+  },
+  {
+    "name": "Bherunda",
+    "displayName": "Bherunda",
+    "key": "bherunda",
+    "category": "double",
+    "translation": "Two-Headed Bird",
+    "meaning": "Mythical two-headed bird, power, strength.",
+    "technique": "Both hands in Kapittha with wrists joined, thumbs pointing outward.",
+    "image": "assets/images/Mudras/Bherunda.jpg"
+  },
+  {
+    "name": "Katva",
+    "displayName": "Katva",
+    "key": "katva",
+    "category": "double",
+    "translation": "Sacrifice",
+    "meaning": "Sacrifice, ritual, offering in ceremony.",
+    "technique": "Both hands in specific ritual position representing offering.",
+    "image": "assets/images/Mudras/Katva.jpg"
+  }
+]

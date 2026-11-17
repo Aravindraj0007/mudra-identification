@@ -1353,6 +1353,11 @@
             // Check if correct
             const isCorrect = selectedName === correctMudra.name;
 
+            // Record for the learner model (AI tutor personalisation)
+            window.electronAPI?.progress?.recordActivity({
+                type: 'flashcard', mudras: [correctMudra.name], correct: isCorrect
+            });
+
             if (isCorrect) {
                 // Mark correct
                 options.forEach(opt => {

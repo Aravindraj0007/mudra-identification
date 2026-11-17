@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, safeStorage } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 
@@ -164,6 +164,18 @@ app.whenReady().then(async () => {
     });
 
     spawnPythonProcess().catch(e => console.log('Early spawn failed, will retry on init:', e));
+
+    try {
+        require('./tutor').registerTutor({
+            ipcMain,
+            app,
+            safeStorage,
+            getWindow: () => mainWindow,
+            appRoot: path.join(__dirname, '..'),
+        });
+    } catch (e) {
+        console.error('[Tutor] Failed to start AI tutor:', e);
+    }
 
     createWindow();
 

@@ -37,4 +37,32 @@ contextBridge.exposeInMainWorld('electronAPI', {
      * @returns {Promise<string[]>}
      */
     mudraGetClasses: () => ipcRenderer.invoke('mudra:getClasses'),
+
+    // ================================================================================
+    // AI TUTOR (agent loop runs in main process; API key never reaches the renderer)
+    // ================================================================================
+    tutor: {
+        send: (text) => ipcRenderer.invoke('tutor:send', text),
+        getHistory: () => ipcRenderer.invoke('tutor:getHistory'),
+        reset: () => ipcRenderer.invoke('tutor:reset'),
+        getStatus: () => ipcRenderer.invoke('tutor:getStatus'),
+        setApiKey: (key) => ipcRenderer.invoke('tutor:setApiKey', key),
+        clearApiKey: () => ipcRenderer.invoke('tutor:clearApiKey'),
+        liveUpdate: (payload) => ipcRenderer.send('tutor:liveUpdate', payload),
+    },
+
+    // Learner progress & activity from every page (stored in userData/progress.json)
+    progress: {
+        recordAttempt: (attempt) => ipcRenderer.send('progress:recordAttempt', attempt),
+        /** @param {{type: 'library_view'|'live_detect'|'flashcard'|'quiz_question'|'sequence', mudras: string[], correct?: boolean}} activity */
+        recordActivity: (activity) => ipcRenderer.send('progress:recordActivity', activity),
+        recordQuiz: (quiz) => ipcRenderer.invoke('progress:recordQuiz', quiz),
+        getSummary: () => ipcRenderer.invoke('progress:getSummary'),
+    },
+
+    // Student profile (name, level, goals, language)
+    profile: {
+        get: () => ipcRenderer.invoke('profile:get'),
+        update: (fields) => ipcRenderer.invoke('profile:update', fields),
+    },
 });

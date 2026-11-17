@@ -1889,7 +1889,15 @@ p {
     box-shadow: 0 0 5px #4ADE80;
 }
 
-#chat-close-btn {
+.chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    z-index: 2;
+}
+
+#chat-close-btn,
+#chat-settings-btn {
     background: transparent;
     border: none;
     color: rgba(255, 255, 255, 0.8);
@@ -1898,11 +1906,95 @@ p {
     border-radius: 50%;
     transition: background 0.2s;
     z-index: 2;
+    display: flex;
 }
 
-#chat-close-btn:hover {
+#chat-close-btn:hover,
+#chat-settings-btn:hover {
     background: rgba(255, 255, 255, 0.1);
     color: white;
+}
+
+/* --- Tutor Settings Panel --- */
+.chat-settings {
+    padding: 14px 20px;
+    background: var(--color-light);
+    border-bottom: 1px solid var(--color-gray-light);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.chat-settings.hidden {
+    display: none;
+}
+
+.chat-settings label {
+    font-weight: 600;
+    color: var(--color-dark);
+}
+
+.chat-settings-row {
+    display: flex;
+    gap: 6px;
+}
+
+.chat-settings-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--color-gray-light);
+    border-radius: var(--radius-md);
+    font: inherit;
+}
+
+.chat-settings-row button {
+    padding: 8px 12px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
+
+.chat-settings-row button#chat-key-remove {
+    background: var(--color-gray-light);
+    color: var(--color-dark);
+}
+
+.chat-settings-row button:disabled,
+.chat-settings-row input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.chat-settings-status {
+    margin: 0;
+    color: var(--color-gray);
+}
+
+.chat-link-btn {
+    align-self: flex-start;
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--color-primary);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.chat-tool-note {
+    align-self: center;
+    font-family: var(--font-body);
+    font-size: 0.75rem;
+    color: var(--color-gray);
+    background: rgba(139, 41, 66, 0.06);
+    padding: 4px 10px;
+    border-radius: var(--radius-full);
 }
 
 /* --- Messages Area --- */

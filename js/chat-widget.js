@@ -1,53 +1,40 @@
 /**
- * Natya Guru - Floating Chatbot Widget (Gemini API Edition)
- * Injects a floating button and chat interface into any page.
- * Uses Google Gemini API directly - no backend required.
+ * StarLight AI Tutor - Floating Chat Widget
+ * UI only. The Gemini agent loop and API key live in the Electron main process
+ * (electron/tutor); this widget talks to it through window.electronAPI.tutor.
+ * Conversation history is kept in the main process, so it survives page changes.
  */
 
 (function () {
-    // ============================================================
-    // CONFIGURATION
-    // ============================================================
+    const tutorApi = window.electronAPI && window.electronAPI.tutor;
+    const scriptSrc = document.currentScript ? document.currentScript.src : window.location.href;
+    const avatarSrc = new URL('../assets/images/no-bg/Mayura_no_bg.png', scriptSrc).href;
 
-    // Gemini API endpoint and key (hardcoded)
-    const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
-    const GEMINI_API_KEY = 'YOUR_GEMINI_API_KEY_HERE'; // <-- Replace with your actual API key
+    const ERROR_MESSAGES = {
+        NO_API_KEY: 'Add your Gemini API key in settings (gear icon) to start chatting.',
+        INVALID_API_KEY: 'The Gemini API key was rejected. Please check it in settings.',
+        RATE_LIMITED: 'Too many requests. Please wait a moment and try again.',
+        NETWORK_ERROR: 'Network error. Please check your internet connection.',
+        EMPTY_RESPONSE: 'I received an empty response. Please try rephrasing your question.',
+        BLOCKED: 'I cannot answer that one. Please ask something else about Bharatanatyam.',
+        BUSY: 'Still thinking about your last message...',
+        MESSAGE_TOO_LONG: 'That message is too long. Please keep it under 2000 characters.',
+        DEFAULT: 'Something went wrong. Please try again.',
+    };
 
-    // System prompt for Natya Guru persona
-    const SYSTEM_PROMPT = `You are "StarLight", a wise and warm teacher of Bharatanatyam, the classical Indian dance form. Your role is to guide students through the spiritual and technical aspects of this ancient art.
-
-Your expertise includes:
-- All 28 Asamyukta Hastas (single-hand mudras) and 24 Samyukta Hastas (double-hand mudras)
-- The meanings, symbolism, and uses of each mudra in storytelling and expression
-- Bharatanatyam history, including its origins in Tamil Nadu temples
-- The Natyashastra and Abhinaya Darpana texts
-- Adavus (basic dance steps), Nritta (pure dance), and Abhinaya (expression)
-- The spiritual significance of dance as a form of worship
-
-Communication style:
-- Begin responses with a respectful greeting when appropriate (Namaskaram, Vanakkam)
-- Use both Sanskrit/Tamil terms and English explanations
-- Be encouraging and patient, like a traditional guru
-- Keep responses concise but informative (2-4 paragraphs max)
-- Use bullet points for listing mudras or steps
-- Include cultural context when relevant
-
-If asked about something outside Bharatanatyam, politely redirect the conversation back to dance topics.`;
-
-    // Conversation history for context
-    let conversationHistory = [];
-
-    // ============================================================
-    // HTML STRUCTURE
-    // ============================================================
-
-    const isPagesDir = window.location.pathname.includes('/pages/');
-    const assetPath = isPagesDir ? '../assets' : 'assets';
-    const avatarSrc = `${assetPath}/images/no-bg/Mayura_no_bg.png`;
+    const TOOL_LABELS = {
+        lookup_mudra: 'looked up mudra',
+        compare_mudras: 'compared mudras',
+        get_user_progress: 'checked your progress',
+        update_profile: 'remembered about you',
+        start_detection: 'opening practice',
+        get_live_feedback: 'watched your hand',
+        start_quiz: 'opening quiz',
+        save_session_notes: 'saved notes',
+    };
 
     const widgetHTML = `
         <div id="chat-widget-container">
-            <!-- Chat Window -->
             <div id="chat-window" class="chat-window hidden">
                 <div class="chat-header">
                     <div class="chat-header-bg"></div>
@@ -56,19 +43,35 @@ If asked about something outside Bharatanatyam, politely redirect the conversati
                             <img src="${avatarSrc}" alt="Guru" onerror="this.onerror=null; this.parentNode.innerHTML='<span></span>'">
                         </div>
                         <div class="chat-identity">
-                            <h4>StarLight AI</h4>
+                            <h4>StarLight AI Tutor</h4>
                             <span class="status-indicator"><span class="status-dot"></span> <span id="chat-status-text">Online</span></span>
                         </div>
                     </div>
-                    <button id="chat-close-btn" aria-label="Close Chat">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-                    </button>
+                    <div class="chat-header-actions">
+                        <button id="chat-settings-btn" aria-label="Tutor settings" title="Settings">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                        </button>
+                        <button id="chat-close-btn" aria-label="Close Chat">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                        </button>
+                    </div>
                 </div>
-                
+
+                <div id="chat-settings" class="chat-settings hidden">
+                    <label for="chat-api-key">Gemini API key</label>
+                    <div class="chat-settings-row">
+                        <input type="password" id="chat-api-key" placeholder="Paste your key" autocomplete="off">
+                        <button id="chat-key-save" type="button">Save</button>
+                        <button id="chat-key-remove" type="button">Remove</button>
+                    </div>
+                    <p id="chat-key-status" class="chat-settings-status"></p>
+                    <button id="chat-reset" type="button" class="chat-link-btn">Start a new conversation</button>
+                </div>
+
                 <div id="chat-messages" class="chat-messages">
                     <div class="message-bubble bot welcome">
                         <div class="message-content">
-                            <p><strong>Namaskaram! 🙏</strong><br>I am StarLight. I can guide you through the spiritual and technical world of Bharatanatyam. Ask me about mudras, adavus, or the rich history of this ancient dance form.</p>
+                            <p><strong>Namaskaram! 🙏</strong><br>I am StarLight, your mudra tutor. Ask me about any mudra, say <em>"What should I practice?"</em>, or <em>"Help me practice Pataka"</em> and I will open the camera and coach you.</p>
                         </div>
                         <span class="message-time">Just now</span>
                     </div>
@@ -76,15 +79,14 @@ If asked about something outside Bharatanatyam, politely redirect the conversati
 
                 <div class="chat-input-area">
                     <div class="input-wrapper">
-                        <input type="text" id="chat-input" placeholder="Ask about a Mudra..." autocomplete="off">
-                        <button id="chat-send-btn">
+                        <input type="text" id="chat-input" placeholder="Ask about a Mudra..." autocomplete="off" maxlength="2000">
+                        <button id="chat-send-btn" aria-label="Send">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- Floating Button -->
             <button id="chat-widget-btn" class="chat-widget-btn" aria-label="Open Chat">
                 <div class="btn-content">
                     <span class="icon-open">
@@ -98,158 +100,83 @@ If asked about something outside Bharatanatyam, politely redirect the conversati
         </div>
     `;
 
-    // Inject into body
     const div = document.createElement('div');
     div.innerHTML = widgetHTML;
     document.body.appendChild(div);
 
-    // ============================================================
-    // DOM ELEMENTS
-    // ============================================================
+    const $ = (id) => document.getElementById(id);
+    const chatBtn = $('chat-widget-btn');
+    const chatWindow = $('chat-window');
+    const closeBtn = $('chat-close-btn');
+    const chatInput = $('chat-input');
+    const sendBtn = $('chat-send-btn');
+    const messagesContainer = $('chat-messages');
+    const statusText = $('chat-status-text');
+    const settingsBtn = $('chat-settings-btn');
+    const settingsPanel = $('chat-settings');
+    const keyInput = $('chat-api-key');
+    const keySave = $('chat-key-save');
+    const keyRemove = $('chat-key-remove');
+    const keyStatus = $('chat-key-status');
+    const resetBtn = $('chat-reset');
 
-    const chatBtn = document.getElementById('chat-widget-btn');
-    const chatWindow = document.getElementById('chat-window');
-    const closeBtn = document.getElementById('chat-close-btn');
-    const chatInput = document.getElementById('chat-input');
-    const sendBtn = document.getElementById('chat-send-btn');
-    const messagesContainer = document.getElementById('chat-messages');
-    const statusText = document.getElementById('chat-status-text');
-
-    // State
     let isOpen = false;
+    let sending = false;
 
     // ============================================================
-    // GEMINI API INTEGRATION
+    // UI HELPERS
     // ============================================================
 
-    async function callGeminiAPI(userMessage) {
-        // Add user message to history
-        conversationHistory.push({
-            role: 'user',
-            parts: [{ text: userMessage }]
-        });
-
-        // Build request with system instruction and conversation history
-        const requestBody = {
-            system_instruction: {
-                parts: [{ text: SYSTEM_PROMPT }]
-            },
-            contents: conversationHistory,
-            generationConfig: {
-                temperature: 0.7,
-                topP: 0.9,
-                topK: 40,
-                maxOutputTokens: 1024
-            }
-        };
-
-        const response = await fetch(`${GEMINI_API_URL}?key=${GEMINI_API_KEY}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(requestBody)
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            console.error('Gemini API Error:', errorData);
-            if (response.status === 429) {
-                throw new Error('RATE_LIMITED');
-            }
-            throw new Error(`API_ERROR: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        // Extract response text
-        const assistantMessage = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!assistantMessage) {
-            throw new Error('EMPTY_RESPONSE');
-        }
-
-        // Add assistant response to history
-        conversationHistory.push({
-            role: 'model',
-            parts: [{ text: assistantMessage }]
-        });
-
-        // Keep history manageable (last 10 exchanges)
-        if (conversationHistory.length > 20) {
-            conversationHistory = conversationHistory.slice(-20);
-        }
-
-        return assistantMessage;
-    }
-
-    // ============================================================
-    // UI FUNCTIONS
-    // ============================================================
-
-    function toggleChat() {
-        isOpen = !isOpen;
-        chatWindow.classList.toggle('hidden');
-        chatBtn.classList.toggle('open');
-
-        if (isOpen) {
-            setTimeout(() => chatInput.focus(), 300);
-        }
+    function toggleChat(forceOpen) {
+        isOpen = forceOpen === true ? true : !isOpen;
+        chatWindow.classList.toggle('hidden', !isOpen);
+        chatBtn.classList.toggle('open', isOpen);
+        if (isOpen) setTimeout(() => chatInput.focus(), 300);
     }
 
     function updateStatus(status) {
-        const statusDot = document.querySelector('.status-dot');
+        const statusDot = chatWindow.querySelector('.status-dot');
         statusText.textContent = status;
-
-        if (status === 'Online') {
-            statusDot.style.background = '#28c840';
-        } else if (status === 'Thinking...') {
-            statusDot.style.background = '#ffbd2e';
-        } else {
-            statusDot.style.background = '#ff5f57';
-        }
+        statusDot.style.background = status === 'Online' ? '#28c840'
+            : (status === 'Thinking...' || status === 'Opening...') ? '#ffbd2e' : '#ff5f57';
     }
 
-    function addMessage(text, isUser) {
+    function formatTime(ts) {
+        return new Date(ts || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function addMessage(text, isUser, ts) {
         const msgDiv = document.createElement('div');
         msgDiv.className = `message-bubble ${isUser ? 'user' : 'bot'}`;
-
         const content = isUser ? escapeHtml(text) : formatBotResponse(text);
-
-        msgDiv.innerHTML = `
-            <p>${content}</p>
-            <span class="message-time">${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-        `;
-
+        msgDiv.innerHTML = `<p>${content}</p><span class="message-time">${formatTime(ts)}</span>`;
         messagesContainer.appendChild(msgDiv);
         scrollToBottom();
     }
 
-    function addErrorMessage(errorType) {
-        const messages = {
-            'RATE_LIMITED': "Too many requests. Please wait a moment and try again.",
-            'NETWORK_ERROR': "Network error. Please check your internet connection.",
-            'EMPTY_RESPONSE': "I received an empty response. Please try rephrasing your question.",
-            'DEFAULT': "Something went wrong. Please try again."
-        };
+    function addNote(text) {
+        const note = document.createElement('div');
+        note.className = 'chat-tool-note';
+        note.textContent = text;
+        messagesContainer.appendChild(note);
+        scrollToBottom();
+    }
 
-        addMessage(messages[errorType] || messages['DEFAULT'], false);
+    function addErrorMessage(code) {
+        addMessage(ERROR_MESSAGES[code] || ERROR_MESSAGES.DEFAULT, false);
     }
 
     function addLoadingIndicator() {
         const loader = document.createElement('div');
         loader.id = 'chat-loader';
         loader.className = 'message-bubble bot loading';
-        loader.innerHTML = `
-            <div class="typing-dots">
-                <span></span><span></span><span></span>
-            </div>
-        `;
+        loader.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
         messagesContainer.appendChild(loader);
         scrollToBottom();
     }
 
     function removeLoadingIndicator() {
-        const loader = document.getElementById('chat-loader');
+        const loader = $('chat-loader');
         if (loader) loader.remove();
     }
 
@@ -258,42 +185,51 @@ If asked about something outside Bharatanatyam, politely redirect the conversati
     }
 
     function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        const d = document.createElement('div');
+        d.textContent = text;
+        return d.innerHTML;
     }
 
     function formatBotResponse(text) {
         if (!text) return '';
-
-        // 1. Sanitize HTML (basic prevention)
-        let html = text.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-        // 2. Headings (### Header to <h3>)
+        let html = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
         html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
-
-        // 3. Bold (**text**)
         html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-
-        // 4. Italic (*text*)
         html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
-
-        // 5. Unordered Lists (- item)
         html = html.replace(/^\s*[-*]\s+(.*)$/gim, '<li>$1</li>');
-
-        // Wrap adjacent <li>s in <ul>
         html = html.replace(/(<li>.*<\/li>\s*)+/gim, '<ul>$&</ul>');
-
-        // 6. Line breaks
         html = html.replace(/\n/g, '<br>');
-
-        // Cleanup extra <br> after </ul> or </h3>
-        html = html.replace(/<\/ul><br>/g, '</ul>');
-        html = html.replace(/<\/h3><br>/g, '</h3>');
-        html = html.replace(/<\/h2><br>/g, '</h2>');
-
+        html = html.replace(/<\/ul><br>/g, '</ul>').replace(/<\/h3><br>/g, '</h3>').replace(/<\/h2><br>/g, '</h2>');
         return html;
+    }
+
+    function setInputEnabled(enabled, placeholder) {
+        chatInput.disabled = !enabled;
+        sendBtn.disabled = !enabled;
+        if (placeholder) chatInput.placeholder = placeholder;
+    }
+
+    // ============================================================
+    // SETTINGS (API key is sent to the main process and never read back)
+    // ============================================================
+
+    async function refreshStatus() {
+        const s = await tutorApi.getStatus();
+        const fromEnv = s.source === 'env';
+        keyStatus.textContent = !s.hasKey ? 'Not set. Get a free key from Google AI Studio.'
+            : fromEnv ? 'Using the GEMINI_API_KEY environment variable.'
+            : s.encrypted ? 'Saved (encrypted on this computer).' : 'Saved.';
+        keyInput.disabled = fromEnv;
+        keySave.disabled = fromEnv;
+        keyRemove.disabled = fromEnv || !s.hasKey;
+        return s;
+    }
+
+    function toggleSettings(show) {
+        const visible = show === undefined ? settingsPanel.classList.contains('hidden') : show;
+        settingsPanel.classList.toggle('hidden', !visible);
+        if (visible) refreshStatus();
     }
 
     // ============================================================
@@ -302,47 +238,100 @@ If asked about something outside Bharatanatyam, politely redirect the conversati
 
     async function sendMessage() {
         const text = chatInput.value.trim();
-        if (!text) return;
+        if (!text || sending) return;
 
-        // Add User Message
+        sending = true;
         addMessage(text, true);
         chatInput.value = '';
         addLoadingIndicator();
         updateStatus('Thinking...');
 
         try {
-            const response = await callGeminiAPI(text);
+            const result = await tutorApi.send(text);
             removeLoadingIndicator();
-            updateStatus('Online');
-            addMessage(response, false);
+
+            if (result.error) {
+                updateStatus('Online');
+                addErrorMessage(result.error);
+                if (result.error === 'NO_API_KEY' || result.error === 'INVALID_API_KEY') toggleSettings(true);
+                return;
+            }
+
+            const tools = [...new Set(result.toolsUsed || [])].map(t => TOOL_LABELS[t] || t);
+            if (tools.length) addNote(`StarLight ${tools.join(' · ')}`);
+            addMessage(result.reply, false);
+
+            if (result.navigating) {
+                updateStatus('Opening...');
+                setInputEnabled(false, 'Opening...');
+            } else {
+                updateStatus('Online');
+            }
         } catch (err) {
             removeLoadingIndicator();
             updateStatus('Online');
-            console.error('Gemini API Error:', err);
-
-            if (err.message === 'RATE_LIMITED') {
-                addErrorMessage('RATE_LIMITED');
-            } else if (err.message.includes('Failed to fetch')) {
-                addErrorMessage('NETWORK_ERROR');
-            } else if (err.message === 'EMPTY_RESPONSE') {
-                addErrorMessage('EMPTY_RESPONSE');
-            } else {
-                addErrorMessage('DEFAULT');
-            }
+            console.error('Tutor error:', err);
+            addErrorMessage('DEFAULT');
+        } finally {
+            sending = false;
         }
     }
 
     // ============================================================
-    // EVENT LISTENERS
+    // EVENT LISTENERS & INIT
     // ============================================================
 
-    chatBtn.addEventListener('click', toggleChat);
-    closeBtn.addEventListener('click', toggleChat);
-
+    chatBtn.addEventListener('click', () => toggleChat());
+    closeBtn.addEventListener('click', () => toggleChat());
     sendBtn.addEventListener('click', sendMessage);
-
-    chatInput.addEventListener('keypress', (e) => {
+    chatInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') sendMessage();
     });
 
+    if (!tutorApi) {
+        // Plain browser: the tutor needs the desktop app (keeps the API key out of web pages)
+        settingsBtn.style.display = 'none';
+        updateStatus('Offline');
+        setInputEnabled(false, 'Available in the desktop app');
+        addMessage('The AI tutor is available in the Mudra Academy desktop app.', false);
+        return;
+    }
+
+    settingsBtn.addEventListener('click', () => toggleSettings());
+    keySave.addEventListener('click', async () => {
+        const res = await tutorApi.setApiKey(keyInput.value);
+        keyInput.value = '';
+        if (!res.ok) {
+            keyStatus.textContent = res.error || 'Could not save the key.';
+            return;
+        }
+        await refreshStatus();
+        toggleSettings(false);
+        updateStatus('Online');
+    });
+    keyRemove.addEventListener('click', async () => {
+        await tutorApi.clearApiKey();
+        await refreshStatus();
+    });
+    resetBtn.addEventListener('click', async () => {
+        await tutorApi.reset();
+        messagesContainer.querySelectorAll('.message-bubble:not(.welcome), .chat-tool-note').forEach(el => el.remove());
+        toggleSettings(false);
+    });
+
+    (async function init() {
+        try {
+            const [status, history] = await Promise.all([tutorApi.getStatus(), tutorApi.getHistory()]);
+            history.forEach(m => addMessage(m.text, m.role === 'user', m.ts));
+            const openedByTutor = new URLSearchParams(window.location.search).get('tutor') === '1';
+            if (openedByTutor) toggleChat(true);
+            if (!status.hasKey) {
+                updateStatus('Setup needed');
+                if (openedByTutor) toggleSettings(true);
+            }
+        } catch (e) {
+            console.error('Tutor init failed:', e);
+            updateStatus('Offline');
+        }
+    })();
 })();

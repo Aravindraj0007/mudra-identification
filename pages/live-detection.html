@@ -747,6 +747,9 @@
                 }
             }
 
+            let lastTutorUpdate = 0;
+            const lastLiveRecorded = {};
+
             // Main detection function (pure JS, no server)
             async function detectMudra() {
                 if (!running || !modelsLoaded || !mudraFSM) return;
@@ -785,6 +788,33 @@
 
                 // Update display
                 show(fsmResult.displayName, fsmResult.displayConf, fsmResult.displayMethod);
+
+                // Learner tracking: record each stable detection (once per mudra per minute)
+                const now = Date.now();
+                // Only real mudra names count (skips "Detecting...", "Show mudra...", etc.)
+                const shown = window.MudraConstants?.findMudrasInText(fsmResult.displayName || '')[0];
+                if (window.electronAPI?.progress && shown
+                    && fsmResult.displayConf >= 0.6 && now - (lastLiveRecorded[shown] || 0) > 60000) {
+                    lastLiveRecorded[shown] = now;
+                    window.electronAPI.progress.recordActivity({ type: 'live_detect', mudras: [shown] });
+                }
+
+                // Share the current detection with the AI tutor (throttled)
+                if (window.electronAPI?.tutor && now - lastTutorUpdate >= 250) {
+                    lastTutorUpdate = now;
+                    const handVisible = !!currentLandmarks;
+                    window.electronAPI.tutor.liveUpdate({
+                        page: 'live',
+                        target: null,
+                        handVisible,
+                        detected: candidateName,
+                        confidence: candidateConf,
+                        fingers: handVisible && window.MudraInference
+                            ? Array.from(window.MudraInference.extractMLFeatures(currentLandmarks)).slice(0, 5)
+                            : null,
+                        ts: now
+                    });
+                }
             }
 
             function show(name, conf, method) {

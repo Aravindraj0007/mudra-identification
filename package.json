@@ -6,6 +6,8 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
+    "test": "node --test tests/",
+    "build:mudra-data": "node scripts/extract-mudra-data.js",
     "build:win": "electron-builder --win --x64",
     "build:win:portable": "electron-builder --win portable --x64",
     "build:win:all": "electron-builder --win --x64 --ia32",

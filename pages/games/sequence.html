@@ -1488,6 +1488,17 @@
                 mudra.name === currentSequence.mudras[index].name
             );
 
+            // Record for the learner model: each mudra counts as right if placed in its correct position
+            if (window.electronAPI?.progress) {
+                const placedRight = [];
+                const placedWrong = [];
+                currentSequence.mudras.forEach((m, i) => {
+                    (userOrder[i] && userOrder[i].name === m.name ? placedRight : placedWrong).push(m.name);
+                });
+                if (placedRight.length) window.electronAPI.progress.recordActivity({ type: 'sequence', mudras: placedRight, correct: true });
+                if (placedWrong.length) window.electronAPI.progress.recordActivity({ type: 'sequence', mudras: placedWrong, correct: false });
+            }
+
             const feedbackSection = document.getElementById('feedbackSection');
             const feedbackTitle = document.getElementById('feedbackTitle');
             const feedbackText = document.getElementById('feedbackText');

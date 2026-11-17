@@ -818,7 +818,8 @@
                     </svg>
                 </div>
                 <h1>Ready to Test Your Knowledge?</h1>
-                <p>Challenge yourself with 10 randomly selected questions about Bharatanatyam mudras. Learn the meanings, techniques, and symbolism behind each gesture.</p>
+                <p>Challenge yourself with <span id="introQuestionCount">10</span> randomly selected questions about Bharatanatyam mudras. Learn the meanings, techniques, and symbolism behind each gesture.</p>
+                <p id="tutorQuizNote" style="display:none; font-weight:600; color: var(--color-primary);"></p>
 
                 <div class="quiz-info-cards">
                     <div class="quiz-info-card">
@@ -828,7 +829,7 @@
                             <line x1="12" y1="17" x2="12.01" y2="17"/>
                         </svg>
                         <div>
-                            <span>10</span>
+                            <span id="infoQuestionCount">10</span>
                             <small>Questions</small>
                         </div>
                     </div>
@@ -939,7 +940,7 @@
                             <circle class="progress" id="scoreCircle" cx="50" cy="50" r="45" stroke-dasharray="283" stroke-dashoffset="283"/>
                         </svg>
                         <div class="score-value">
-                            <span id="finalScore">0</span><span>/10</span>
+                            <span id="finalScore">0</span><span>/<span id="finalTotal">10</span></span>
                         </div>
                     </div>
 
@@ -997,6 +998,7 @@
     </footer>
 
     <script src="../../js/main.js"></script>
+    <script src="../../js/mudra-constants.js"></script>
     <script>
         // Quiz Questions Database
         const allQuestions = [
@@ -1333,6 +1335,49 @@
         let selectedQuestions = [];
         let answered = false;
 
+        // Tutor-driven quiz: ?mudras=Pataka,Suchi&difficulty=easy|medium|hard
+        const QUESTION_COUNTS = { easy: 5, medium: 10, hard: 15 };
+        const quizParams = new URLSearchParams(window.location.search);
+        const quizDifficulty = QUESTION_COUNTS[quizParams.get('difficulty')] ? quizParams.get('difficulty') : 'medium';
+        const quizTotal = QUESTION_COUNTS[quizDifficulty];
+        const quizMudras = (quizParams.get('mudras') || '').split(',').map(s => s.trim()).filter(Boolean);
+
+        // All spellings that refer to each focus mudra (canonical name + normalization aliases)
+        function aliasesFor(name) {
+            const C = window.MudraConstants;
+            const canonical = C ? C.normalizeMudraName(name) : name;
+            const aliases = new Set([name.toLowerCase(), canonical.toLowerCase()]);
+            if (C) {
+                for (const [alias, target] of Object.entries(C.MUDRA_NORMALIZATION_MAP)) {
+                    if (target === canonical) aliases.add(alias.replace(/ mudra$/, ''));
+                }
+                aliases.add(C.getMudraAssetBase(canonical).toLowerCase());
+            }
+            return [...aliases].filter(a => a.length >= 3);
+        }
+
+        function pickQuestions() {
+            if (quizMudras.length === 0) return shuffleArray(allQuestions).slice(0, quizTotal);
+            const aliases = quizMudras.flatMap(aliasesFor);
+            const isFocus = (q) => {
+                const text = `${q.question} ${q.options[q.correct]} ${q.explanation}`.toLowerCase();
+                return aliases.some(a => text.includes(a));
+            };
+            const focus = shuffleArray(allQuestions.filter(isFocus));
+            const rest = shuffleArray(allQuestions.filter(q => !isFocus(q)));
+            return focus.concat(rest).slice(0, quizTotal);
+        }
+
+        (function initQuizIntro() {
+            document.getElementById('introQuestionCount').textContent = quizTotal;
+            document.getElementById('infoQuestionCount').textContent = quizTotal;
+            if (quizMudras.length) {
+                const note = document.getElementById('tutorQuizNote');
+                note.textContent = `Tutor quiz (${quizDifficulty}): focusing on ${quizMudras.join(', ')}`;
+                note.style.display = 'block';
+            }
+        })();
+
         // Shuffle array using Fisher-Yates algorithm
         function shuffleArray(array) {
             const shuffled = [...array];
@@ -1370,8 +1415,9 @@
             // Enter fullscreen for immersive experience
             enterFullscreen();
 
-            // Select 10 random questions
-            selectedQuestions = shuffleArray(allQuestions).slice(0, 10);
+            // Select questions (focused on the tutor's mudras when provided)
+            selectedQuestions = pickQuestions();
+            document.getElementById('totalQuestions').textContent = selectedQuestions.length;
             currentQuestionIndex = 0;
             score = 0;
             answered = false;
@@ -1396,7 +1442,7 @@
             // Update progress
             document.getElementById('currentQuestion').textContent = currentQuestionIndex + 1;
             document.getElementById('questionNum').textContent = currentQuestionIndex + 1;
-            document.getElementById('progressFill').style.width = ((currentQuestionIndex) / 10 * 100) + '%';
+            document.getElementById('progressFill').style.width = ((currentQuestionIndex) / selectedQuestions.length * 100) + '%';
 
             // Set question text
             document.getElementById('questionText').textContent = question.question;
@@ -1431,7 +1477,7 @@
 
             // Update next button text
             const nextBtn = document.getElementById('nextBtn');
-            if (currentQuestionIndex === 9) {
+            if (currentQuestionIndex === selectedQuestions.length - 1) {
                 nextBtn.innerHTML = `
                     <span>See Results</span>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1464,6 +1510,16 @@
             // Mark selected option
             options[selectedIndex].classList.add('selected');
 
+            // Record which mudras this question tested, for the learner model
+            const testedMudras = window.MudraConstants
+                ? window.MudraConstants.findMudrasInText(`${question.question} ${question.options[question.correct]} ${question.explanation}`)
+                : [];
+            if (testedMudras.length) {
+                window.electronAPI?.progress?.recordActivity({
+                    type: 'quiz_question', mudras: testedMudras, correct: selectedIndex === question.correct
+                });
+            }
+
             // Check if correct
             if (selectedIndex === question.correct) {
                 options[selectedIndex].classList.add('correct');
@@ -1487,7 +1543,7 @@
         function nextQuestion() {
             currentQuestionIndex++;
 
-            if (currentQuestionIndex >= 10) {
+            if (currentQuestionIndex >= selectedQuestions.length) {
                 showResults();
             } else {
                 loadQuestion();
@@ -1503,12 +1559,19 @@
             document.getElementById('resultsScreen').classList.add('active');
 
             // Calculate stats
+            const total = selectedQuestions.length;
             const correct = score;
-            const incorrect = 10 - score;
-            const percentage = (score / 10) * 100;
+            const incorrect = total - score;
+            const percentage = Math.round((score / total) * 100);
+
+            // Save the result for the AI tutor's progress tracking
+            window.electronAPI?.progress?.recordQuiz({
+                score, total, mudras: quizMudras, difficulty: quizDifficulty
+            });
 
             // Update results UI
             document.getElementById('finalScore').textContent = score;
+            document.getElementById('finalTotal').textContent = total;
             document.getElementById('correctCount').textContent = correct;
             document.getElementById('incorrectCount').textContent = incorrect;
             document.getElementById('percentageScore').textContent = percentage + '%';
@@ -1528,17 +1591,17 @@
 
             resultsIcon.className = 'results-icon';
 
-            if (score >= 9) {
+            if (percentage >= 90) {
                 resultsIcon.classList.add('excellent');
                 resultsTitle.textContent = 'Excellent!';
                 resultsSubtitle.textContent = 'You are a mudra master!';
                 iconSvg.innerHTML = '<path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/>';
-            } else if (score >= 7) {
+            } else if (percentage >= 70) {
                 resultsIcon.classList.add('good');
                 resultsTitle.textContent = 'Great Job!';
                 resultsSubtitle.textContent = 'You have solid mudra knowledge!';
                 iconSvg.innerHTML = '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>';
-            } else if (score >= 5) {
+            } else if (percentage >= 50) {
                 resultsIcon.classList.add('average');
                 resultsTitle.textContent = 'Good Effort!';
                 resultsSubtitle.textContent = 'Keep practicing to improve!';
@@ -1575,5 +1638,8 @@
             }
         });
     </script>
+
+    <!-- AI Tutor Widget -->
+    <script src="../../js/chat-widget.js"></script>
 </body>
 </html>

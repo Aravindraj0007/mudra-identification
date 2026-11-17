@@ -54,6 +54,7 @@ const MUDRA_NORMALIZATION_MAP = {
     'shikharam mudra': 'Shikhara',
 
     'kapith': 'Kapittha',
+    'kapitta': 'Kapittha',
     'kapittha mudra': 'Kapittha',
 
     'katakamukha mudra': 'Katakamukha',
@@ -66,6 +67,7 @@ const MUDRA_NORMALIZATION_MAP = {
     'padmakosha mudra': 'Padmakosha',
 
     'sarpasirsha': 'Sarpashirsha',
+    'sarpashirsa': 'Sarpashirsha',
     'sarpashirsha mudra': 'Sarpashirsha',
 
     'mrigasirsha': 'Mrigashirsha',
@@ -127,10 +129,13 @@ const MUDRA_NORMALIZATION_MAP = {
     'karkota': 'Karkata', 'karkata': 'Karkata',
     'katariswastika': 'Kartarisvastika', 'kartarisvastika': 'Kartarisvastika',
     'katva': 'Katva',
-    'pasha': 'Pasha',
-    'pushpantha': 'Pushpaputa', 'pushpaputa': 'Pushpaputa',
-    'shivalinga': 'Shivalinga',
-    'sankha': 'Shankha', 'shanka': 'Shankha', 'shankha': 'Shankha'
+    'pasha': 'Pasha', 'pasa': 'Pasha',
+    'pushpantha': 'Pushpaputa', 'pushpaputa': 'Pushpaputa', 'puspaputa': 'Pushpaputa',
+    'shivalinga': 'Shivalinga', 'sivalinga': 'Shivalinga',
+    'sankha': 'Shankha', 'shanka': 'Shankha', 'shankha': 'Shankha',
+    'anjali': 'Anjali', 'kapota': 'Kapota', 'dola': 'Dola', 'utsanga': 'Utsanga',
+    'katakavardhana': 'Katakavardhana', 'sakata': 'Sakata', 'shakata': 'Sakata',
+    'kilaka': 'Kilaka', 'kurma': 'Kurma', 'varaha': 'Varaha'
 };
 
 // 3. ASSET MAP (Canonical Name -> Filename Base)
@@ -138,7 +143,7 @@ const MUDRA_NORMALIZATION_MAP = {
 const MUDRA_ASSET_MAP = {
     'Chatura': 'Chautra',
     'Bhramara': 'Bharma',
-    'Mrigashirsha': 'Mrugashirsha', // Asset often named Mrugashirsha-Hasta.jpg
+    'Mrigashirsha': 'Mrugashirsha-Hasta',
     'Shukatunda': 'Sukatunda',
     'Mushti': 'Musti',
     'Shikhara': 'Sikharam',
@@ -163,7 +168,8 @@ const MUDRA_ASSET_MAP = {
 function normalizeMudraName(name) {
     if (!name) return "";
 
-    const lower = name.toLowerCase().trim();
+    // Strip dataset variant suffixes such as "Katakamukha_1"
+    const lower = String(name).toLowerCase().trim().replace(/_\d+$/, '');
 
     // Check direct map
     if (MUDRA_NORMALIZATION_MAP[lower]) {
@@ -178,8 +184,13 @@ function normalizeMudraName(name) {
         return MUDRA_NORMALIZATION_MAP[clean];
     }
 
-    // Return original (capitalized) if no match found, or try to capitalize it
-    return name.charAt(0).toUpperCase() + name.slice(1);
+    // Canonical names in any casing
+    const canonical = CANONICAL_MUDRAS.find(m => m.toLowerCase() === clean);
+    if (canonical) return canonical;
+
+    // Return original (capitalized) if no match found
+    const base = String(name).trim().replace(/_\d+$/, '');
+    return base.charAt(0).toUpperCase() + base.slice(1);
 }
 
 /**
@@ -191,11 +202,46 @@ function getMudraAssetBase(canonicalName) {
     return MUDRA_ASSET_MAP[canonicalName] || canonicalName;
 }
 
-// Export
-window.MudraConstants = {
+/**
+ * Finds every mudra mentioned in a piece of text (any known spelling).
+ * Used to tag quiz questions with the mudras they test.
+ * @param {string} text
+ * @returns {string[]} canonical names, in order of first appearance
+ */
+let _mudraTextPatterns = null;
+function findMudrasInText(text) {
+    if (!text) return [];
+    if (!_mudraTextPatterns) {
+        const aliasToName = new Map();
+        CANONICAL_MUDRAS.forEach(n => aliasToName.set(n.toLowerCase(), n));
+        Object.entries(MUDRA_NORMALIZATION_MAP).forEach(([alias, n]) => aliasToName.set(alias.replace(/ mudra$/, ''), n));
+        Object.entries(MUDRA_ASSET_MAP).forEach(([n, asset]) => aliasToName.set(asset.toLowerCase(), n));
+        // Longest aliases first so "Ardhapataka" wins over "Pataka"
+        _mudraTextPatterns = [...aliasToName.entries()]
+            .filter(([alias]) => alias.length >= 4)
+            .sort((a, b) => b[0].length - a[0].length)
+            .map(([alias, name]) => ({ re: new RegExp(`\\b${alias.replace(/[-]/g, '[- ]?')}\\b`, 'i'), name }));
+    }
+    let remaining = String(text);
+    const found = [];
+    for (const { re, name } of _mudraTextPatterns) {
+        const m = remaining.match(re);
+        if (m) {
+            found.push({ name, index: m.index });
+            remaining = remaining.slice(0, m.index) + ' '.repeat(m[0].length) + remaining.slice(m.index + m[0].length);
+        }
+    }
+    return [...new Set(found.sort((a, b) => a.index - b.index).map(f => f.name))];
+}
+
+// Export (browser global + CommonJS for the Electron main process / tests)
+const MudraConstantsApi = {
     CANONICAL_MUDRAS,
     MUDRA_NORMALIZATION_MAP,
     MUDRA_ASSET_MAP,
     normalizeMudraName,
-    getMudraAssetBase
+    getMudraAssetBase,
+    findMudrasInText
 };
+if (typeof window !== 'undefined') window.MudraConstants = MudraConstantsApi;
+if (typeof module !== 'undefined' && module.exports) module.exports = MudraConstantsApi;

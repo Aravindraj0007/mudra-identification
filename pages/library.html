@@ -1411,6 +1411,40 @@
             });
         }
     </script>
+
+    <script>
+        // Learner tracking: a mudra counts as "read" when its card stays on screen for 3 seconds
+        (function trackLibraryViews() {
+            const progressApi = window.electronAPI && window.electronAPI.progress;
+            if (!progressApi || !('IntersectionObserver' in window)) return;
+            const DWELL_MS = 3000;
+            const timers = new Map();
+            const recorded = new Set();
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    const card = entry.target;
+                    const name = card.querySelector('h3')?.textContent.trim();
+                    if (!name || recorded.has(name)) return;
+                    if (entry.isIntersecting && entry.intersectionRatio >= 0.6 && card.style.display !== 'none') {
+                        if (!timers.has(name)) {
+                            timers.set(name, setTimeout(() => {
+                                recorded.add(name);
+                                observer.unobserve(card);
+                                progressApi.recordActivity({ type: 'library_view', mudras: [name] });
+                            }, DWELL_MS));
+                        }
+                    } else if (timers.has(name)) {
+                        clearTimeout(timers.get(name));
+                        timers.delete(name);
+                    }
+                });
+            }, { threshold: [0, 0.6] });
+            document.querySelectorAll('.mudra-card').forEach(card => observer.observe(card));
+        })();
+    </script>
+
+    <!-- AI Tutor Widget -->
+    <script src="../js/chat-widget.js"></script>
 </body>
 
 </html>

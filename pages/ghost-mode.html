@@ -383,16 +383,63 @@
             let matchStartTime = 0;
             let currentHoldTime = 0;
             let lastFrameTime = 0;
-            // Mudras matching asset filenames (26 single-hand mudras)
-            const mudras = [
-                'Pataka', 'Tripataka', 'Ardhapataka', 'Kartarimukha', 'Mayura',
-                'Ardhachandra', 'Arala', 'Sukatunda', 'Musti', 'Sikharam',
-                'Kapittha', 'Katakamukha', 'Suchi', 'Chandrakala', 'Padmakosa',
-                'Sarpashirsa', 'Simhamukha', 'Kangula', 'Alapadma',
-                'Chautra', 'Bharma', 'Hamsasya', 'Hamsapaksa',
-                'Mukula', 'Tamracuda', 'Trisula'
-            ];
+            // All 28 single-hand mudras (canonical names; asset files resolved via MudraConstants)
+            const mudras = window.MudraConstants.CANONICAL_MUDRAS.slice();
             let currentIndex = 0;
+
+            // Tutor integration: ?mudra=<name>&tutor=1 opens practice on a target mudra
+            const params = new URLSearchParams(window.location.search);
+            const tutorMode = params.get('tutor') === '1';
+            const requested = params.get('mudra');
+            if (requested) {
+                const idx = mudras.indexOf(norm(requested));
+                if (idx !== -1) currentIndex = idx;
+            }
+
+            const electronAPI = window.electronAPI || null;
+            const LIVE_UPDATE_INTERVAL = 250;
+            const MIN_HAND_MS_FOR_ATTEMPT = 2000;
+            let lastLiveUpdate = 0;
+            let attempt = null;
+
+            function startAttempt() {
+                attempt = { mudra: mudras[currentIndex], startTs: Date.now(), handMs: 0, bestConf: 0, done: false };
+            }
+
+            function finishAttempt(success) {
+                if (!attempt || attempt.done) return;
+                if (!success && attempt.handMs < MIN_HAND_MS_FOR_ATTEMPT) return; // not a real try
+                attempt.done = true;
+                electronAPI?.progress?.recordAttempt({
+                    mudra: attempt.mudra,
+                    success,
+                    bestConfidence: attempt.bestConf,
+                    timeToMatchMs: Date.now() - attempt.startTs,
+                    source: 'ghost'
+                });
+            }
+
+            function sendLiveUpdate(handVisible, detected, confidence, landmarks) {
+                const now = Date.now();
+                if (!electronAPI?.tutor || now - lastLiveUpdate < LIVE_UPDATE_INTERVAL) return;
+                lastLiveUpdate = now;
+                let fingers = null;
+                if (handVisible && landmarks && window.MudraInference) {
+                    // extractMLFeatures reuses one buffer, so copy the 5 straightness values
+                    fingers = Array.from(window.MudraInference.extractMLFeatures(landmarks)).slice(0, 5);
+                }
+                electronAPI.tutor.liveUpdate({
+                    page: 'ghost',
+                    target: mudras[currentIndex],
+                    handVisible,
+                    detected: detected ? norm(detected) : null,
+                    confidence: confidence || 0,
+                    fingers,
+                    ts: now
+                });
+            }
+
+            window.addEventListener('pagehide', () => finishAttempt(false));
 
             // Init model
             async function initModel() {
@@ -439,6 +486,7 @@
                 });
                 camera.start();
                 updateDisplay();
+                startAttempt();
             }
 
             // Handle detection results - SIMPLE AND DIRECT
@@ -449,13 +497,19 @@
                 if (landmarkCanvas.height !== h) landmarkCanvas.height = h;
                 landmarkCtx.clearRect(0, 0, w, h);
 
+                const frameNow = Date.now();
+                const frameDelta = lastFrameTime ? Math.min(frameNow - lastFrameTime, 200) : 0;
+                lastFrameTime = frameNow;
+
                 if (!results.multiHandLandmarks || !results.multiHandLandmarks.length) {
                     resetMatch();
                     video.style.boxShadow = 'none';
+                    sendLiveUpdate(false, null, 0, null);
                     return;
                 }
 
                 const landmarks = results.multiHandLandmarks[0];
+                if (attempt) attempt.handMs += frameDelta;
                 drawConnectors(landmarkCtx, landmarks, HAND_CONNECTIONS, { color: '#D4A84B', lineWidth: 2 });
                 drawLandmarks(landmarkCtx, landmarks, { color: '#8B2942', lineWidth: 1, radius: 3 });
 
@@ -467,8 +521,14 @@
                     prevLandmarks = landmarks;
 
                     const detected = result.mudraName;
+                    const isReal = detected && detected !== 'Unknown' && detected !== 'Stabilizing...';
 
-                    if (detected && detected !== 'Unknown' && detected !== 'Stabilizing...') {
+                    if (isReal && attempt && norm(detected) === mudras[currentIndex]) {
+                        attempt.bestConf = Math.max(attempt.bestConf, result.confidence || 0);
+                    }
+                    sendLiveUpdate(true, isReal ? detected : null, isReal ? result.confidence : 0, landmarks);
+
+                    if (isReal) {
                         checkMatch(detected);
                     } else {
                         resetMatch();
@@ -536,6 +596,7 @@
             function triggerSuccess() {
                 if (isTransitioning) return;
                 isTransitioning = true;
+                finishAttempt(true);
                 resetMatch();
                 video.style.boxShadow = '0 0 50px #28c840';
                 matchFeedback.style.opacity = 1;
@@ -543,8 +604,14 @@
                 setTimeout(() => {
                     matchFeedback.style.opacity = 0;
                     video.style.boxShadow = 'none';
-                    nextMudra();
-                    setTimeout(() => { isTransitioning = false; }, 300);
+                    if (tutorMode) {
+                        // Stay on the tutor's target so the student can repeat it
+                        startAttempt();
+                        setTimeout(() => { isTransitioning = false; }, 1200);
+                    } else {
+                        nextMudra();
+                        setTimeout(() => { isTransitioning = false; }, 300);
+                    }
                 }, 600);
             }
 
@@ -566,15 +633,19 @@
 
             // Navigation
             function nextMudra() {
+                finishAttempt(false);
                 currentIndex = (currentIndex + 1) % mudras.length;
                 matchStartTime = 0;
                 updateDisplay();
+                startAttempt();
             }
 
             function prevMudra() {
+                finishAttempt(false);
                 currentIndex = (currentIndex - 1 + mudras.length) % mudras.length;
                 matchStartTime = 0;
                 updateDisplay();
+                startAttempt();
             }
 
             function toggleGhost() {
@@ -584,6 +655,8 @@
 
             // Keyboard
             document.addEventListener('keydown', (e) => {
+                // Don't hijack keys while typing in the tutor chat
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
                 if (e.key === 'ArrowRight') nextMudra();
                 if (e.key === 'ArrowLeft') prevMudra();
                 if (e.key === 'g') toggleGhost();
