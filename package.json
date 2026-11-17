@@ -17,7 +17,8 @@
     "build:linux:rpm": "electron-builder --linux rpm --x64",
     "build:all": "electron-builder --win --linux --x64",
     "build": "electron-builder",
-    "test:planner": "node scripts/run-planner-tests.js"
+    "test:planner": "node scripts/run-planner-tests.js",
+    "build:planner": "node scripts/build-planner.js"
   },
   "keywords": [
     "mudra",
@@ -56,6 +57,15 @@
       "!**/*.map",
       "!**/node_modules/**/*",
       "!node_modules/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "planner/dist/planner-service",
+        "to": "planner-service",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "win": {
       "target": [
