@@ -19,6 +19,7 @@ const DEFAULTS = {
     stuckMs: 25000,          // 25 s of trying without success
     breakthroughMs: 15000,   // success after at least 15 s of struggle
     failureStreak: 3,
+    stillWrongFrames: 4,     // the problem must still be there in the latest ~1 s (do not correct what is already fixed)
     maxFrames: 120,          // ~30 s kept for outcome checks
     maxFrameGapMs: 1000,
 };
@@ -97,7 +98,9 @@ function createObserver({ knowledge, normalize = (s) => s, options = {} } = {}) 
                 }
             }
             const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-            if (top && top[1] / withFingers.length >= o.fingerShare) {
+            const stillWrong = (key) => withFingers.slice(-o.stillWrongFrames)
+                .every(x => x.issues.some(fi => `${fi.finger}:${fi.status}` === key));
+            if (top && top[1] / withFingers.length >= o.fingerShare && stillWrong(top[0])) {
                 const [finger, issue] = top[0].split(':');
                 const obs = observed[top[0]];
                 const expected = withFingers[0].issues.find(fi => fi.finger === finger)?.expected;
@@ -116,7 +119,8 @@ function createObserver({ knowledge, normalize = (s) => s, options = {} } = {}) 
             if (x.detected && x.detected !== t && x.confidence >= o.confusionMinConf) others[x.detected] = (others[x.detected] || 0) + 1;
         }
         const topOther = Object.entries(others).sort((a, b) => b[1] - a[1])[0];
-        if (topOther && topOther[1] / visible.length >= o.confusionShare) {
+        const stillConfused = (name) => visible.slice(-o.stillWrongFrames).filter(x => x.detected === name).length >= o.stillWrongFrames / 2;
+        if (topOther && topOther[1] / visible.length >= o.confusionShare && stillConfused(topOther[0])) {
             triggers.push({ type: 'confusion', mudra: t, confusedWith: topOther[0], share: round(topOther[1] / visible.length) });
         }
 
@@ -144,16 +148,16 @@ function createObserver({ knowledge, normalize = (s) => s, options = {} } = {}) 
         return triggers;
     }
 
-    /** Evidence after a cue: how often the finger was fine for this mudra since `since`. */
-    function fingerEvidence(mudra, finger, since) {
-        const xs = frames.filter(x => x.target === mudra && x.ts >= since && x.handVisible && Array.isArray(x.issues));
+    /** Evidence after a cue: share of the latest `lastN` frames (after `since`) where the finger was fine. */
+    function fingerEvidence(mudra, finger, since, lastN = Infinity) {
+        const xs = frames.filter(x => x.target === mudra && x.ts >= since && x.handVisible && Array.isArray(x.issues)).slice(-lastN);
         const ok = xs.filter(x => x.issues.find(fi => fi.finger === finger)?.status === 'ok').length;
         return { n: xs.length, okShare: xs.length ? ok / xs.length : 0 };
     }
 
-    /** Evidence after a cue: how often the other mudra was still detected since `since`. */
-    function confusionEvidence(mudra, other, since) {
-        const xs = frames.filter(x => x.target === mudra && x.ts >= since && x.handVisible);
+    /** Evidence after a cue: share of the latest `lastN` frames (after `since`) still detected as the other mudra. */
+    function confusionEvidence(mudra, other, since, lastN = Infinity) {
+        const xs = frames.filter(x => x.target === mudra && x.ts >= since && x.handVisible).slice(-lastN);
         const bad = xs.filter(x => x.detected === other).length;
         return { n: xs.length, confusedShare: xs.length ? bad / xs.length : 0 };
     }

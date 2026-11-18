@@ -75,6 +75,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
         getStatus: () => ipcRenderer.invoke('coach:getStatus'),
     },
 
+    // Agent insights (local traces: latency, tokens, tools, coach strategy results)
+    insights: {
+        get: () => ipcRenderer.invoke('insights:get'),
+    },
+
     // Student profile (name, level, goals, language)
     profile: {
         get: () => ipcRenderer.invoke('profile:get'),

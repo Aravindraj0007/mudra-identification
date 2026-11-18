@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Insights - Mudra Academy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/pages.css">
+    <style>
+        body { background: var(--color-light-warm); }
+        .insights { max-width: 1100px; margin: 0 auto; padding: 110px 24px 64px; color: var(--color-dark); }
+        .insights h1 { font-family: var(--font-heading); font-size: 2rem; margin: 0 0 4px; }
+        .insights .lede { color: var(--color-gray); margin: 0 0 28px; }
+        .insights h2 { font-size: 1.05rem; margin: 32px 0 12px; }
+        .agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+        .agent-card { background: #fff; border-radius: 14px; padding: 18px; border: 1px solid var(--color-gray-light); }
+        .agent-card h3 { margin: 0 0 2px; font-size: 1rem; }
+        .agent-card .role { color: var(--color-gray); font-size: 0.82rem; margin: 0 0 14px; }
+        .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 0; }
+        .stats dt { font-size: 0.75rem; color: var(--color-gray); }
+        .stats dd { margin: 0; font-size: 1.15rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .bars { display: grid; gap: 8px; background: #fff; border: 1px solid var(--color-gray-light); border-radius: 14px; padding: 16px; }
+        .bar-row { display: grid; grid-template-columns: 170px 1fr 72px; align-items: center; gap: 12px; font-size: 0.88rem; }
+        .bar-track { height: 10px; background: var(--color-gray-light); border-radius: 5px; overflow: hidden; }
+        .bar-fill { height: 100%; background: var(--color-accent); border-radius: 5px; }
+        .bar-row .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--color-gray); }
+        table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; border: 1px solid var(--color-gray-light); font-size: 0.86rem; }
+        th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--color-gray-light); }
+        th { font-weight: 600; color: var(--color-gray); font-size: 0.78rem; }
+        td.num { font-variant-numeric: tabular-nums; text-align: right; }
+        .err { color: var(--color-primary); font-weight: 600; }
+        .empty { color: var(--color-gray); background: #fff; border: 1px dashed var(--color-gray-light); border-radius: 14px; padding: 18px; }
+        .note { color: var(--color-gray); font-size: 0.8rem; margin-top: 8px; }
+        @media (max-width: 640px) { .bar-row { grid-template-columns: 110px 1fr 56px; } .hide-sm { display: none; } }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar scrolled">
+        <div class="container">
+            <a href="#" onclick="history.back(); return false;" class="back-link" aria-label="Back"
+                style="margin-right: 15px; display: flex; align-items: center; color: white;">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 12H5M12 19l-7-7 7-7" />
+                </svg>
+            </a>
+            <a href="../index.html" class="logo"><span class="logo-text">Mudra Academy</span></a>
+        </div>
+    </nav>
+
+    <main class="insights">
+        <h1>Agent insights</h1>
+        <p class="lede">What the three agents did over the last 7 days. Traces are stored only on this computer.</p>
+
+        <div id="agents" class="agent-grid"></div>
+
+        <h2>Coach strategies: how often each cue helped</h2>
+        <div id="strategies"></div>
+        <p class="note">Measured from the frames after each cue: helped = the problem went away or the mudra was matched within 45 s.</p>
+
+        <h2>Tutor tool use</h2>
+        <div id="tools"></div>
+
+        <h2>Recent runs</h2>
+        <div id="recent"></div>
+    </main>
+
+    <script>
+        (function () {
+            const api = window.electronAPI && window.electronAPI.insights;
+            const $ = (id) => document.getElementById(id);
+            const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+            const ROLES = {
+                tutor: ['Tutor', 'Chat agent with 11 tools'],
+                coach: ['Coach', 'Watches practice and steps in'],
+                planner: ['Planner', 'LangGraph weekly plan'],
+            };
+            const ms = (v) => (v == null ? '-' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${v} ms`);
+            const empty = (text) => el('div', 'empty', text);
+
+            function bars(container, rows, fmt) {
+                if (!rows.length) return container.appendChild(empty('No data yet.'));
+                const box = el('div', 'bars');
+                const max = Math.max(...rows.map(r => r.value), 1);
+                for (const r of rows) {
+                    const row = el('div', 'bar-row');
+                    row.appendChild(el('span', null, r.label));
+                    const track = el('div', 'bar-track');
+                    const fill = el('div', 'bar-fill');
+                    fill.style.width = `${Math.round((r.value / (r.max || max)) * 100)}%`;
+                    track.appendChild(fill);
+                    row.appendChild(track);
+                    row.appendChild(el('span', 'num', fmt(r)));
+                    box.appendChild(row);
+                }
+                container.appendChild(box);
+            }
+
+            function render(s) {
+                const agents = $('agents');
+                for (const key of ['tutor', 'coach', 'planner']) {
+                    const a = s.byAgent[key];
+                    const card = el('section', 'agent-card');
+                    card.appendChild(el('h3', null, ROLES[key][0]));
+                    card.appendChild(el('p', 'role', ROLES[key][1]));
+                    const dl = el('dl', 'stats');
+                    const add = (k, v) => { dl.appendChild(el('dt', null, k)); dl.appendChild(el('dd', null, v)); };
+                    add('Runs', a ? String(a.runs) : '0');
+                    add('Errors', a ? `${Math.round(a.errorRate * 100)}%` : '-');
+                    add('Latency p50', a ? ms(a.p50Ms) : '-');
+                    add('Latency p95', a ? ms(a.p95Ms) : '-');
+                    if (key !== 'planner') add('Tokens', a ? a.tokens.toLocaleString() : '0');
+                    if (key === 'coach') add('LLM / rules', a ? `${a.sources.llm || 0} / ${a.sources.rules || 0}` : '-');
+                    card.appendChild(dl);
+                    agents.appendChild(card);
+                }
+
+                bars($('strategies'),
+                    Object.entries(s.coachStrategies).map(([k, v]) => ({ label: k.replace('/', ' · ').replace('_', ' '), value: v.helpRate, max: 1, n: v.helped + v.notHelped }))
+                        .sort((a, b) => b.value - a.value),
+                    (r) => `${Math.round(r.value * 100)}% (${r.n})`);
+
+                const tools = s.byAgent.tutor ? Object.entries(s.byAgent.tutor.tools).map(([k, v]) => ({ label: k, value: v })).sort((a, b) => b.value - a.value) : [];
+                bars($('tools'), tools, (r) => String(r.value));
+
+                if (!s.recent.length) return $('recent').appendChild(empty('No agent runs recorded yet. Chat with StarLight or practise in Ghost Mode.'));
+                const table = el('table');
+                const head = el('tr');
+                ['Time', 'Agent', 'What', 'Tools / result', 'Latency', 'Tokens'].forEach((h, i) => { const th = el('th', i === 3 ? 'hide-sm' : null, h); head.appendChild(th); });
+                table.appendChild(head);
+                for (const r of s.recent) {
+                    const tr = el('tr');
+                    tr.appendChild(el('td', null, new Date(r.ts).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })));
+                    tr.appendChild(el('td', null, (ROLES[r.agent] || [r.agent])[0]));
+                    tr.appendChild(el('td', null, r.label || ''));
+                    tr.appendChild(r.error ? el('td', 'err hide-sm', r.error) : el('td', 'hide-sm', r.tools.join(', ') || r.source || ''));
+                    tr.appendChild(el('td', 'num', ms(r.latencyMs)));
+                    tr.appendChild(el('td', 'num', r.tokens ? String(r.tokens) : '-'));
+                    table.appendChild(tr);
+                }
+                $('recent').appendChild(table);
+            }
+
+            if (!api) {
+                $('agents').appendChild(empty('Agent insights are available in the desktop app.'));
+                return;
+            }
+            api.get().then((s) => {
+                if (!s || s.error) throw new Error(s && s.error);
+                render(s);
+            }).catch((e) => {
+                console.error('Insights failed:', e);
+                $('agents').appendChild(empty('Could not load agent traces.'));
+            });
+        })();
+    </script>
+</body>
+
+</html>

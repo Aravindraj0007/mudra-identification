@@ -103,10 +103,10 @@ function createCoach({
         for (const iv of pending.slice()) {
             const since = iv.ts + p.graceMs;
             if (iv.type === 'finger_fix') {
-                const ev = observer.fingerEvidence(iv.mudra, iv.finger, since);
+                const ev = observer.fingerEvidence(iv.mudra, iv.finger, since, p.minEvidenceFrames);
                 if (ev.n >= p.minEvidenceFrames && ev.okShare >= p.fingerOkShare) { resolve(iv, 'helped'); continue; }
             } else if (iv.type === 'confusion') {
-                const ev = observer.confusionEvidence(iv.mudra, iv.confusedWith, since);
+                const ev = observer.confusionEvidence(iv.mudra, iv.confusedWith, since, p.minEvidenceFrames);
                 if (ev.n >= p.minEvidenceFrames && ev.confusedShare <= p.confusionClearShare) { resolve(iv, 'helped'); continue; }
             }
             if (ts - iv.ts >= p.verifyMs) {

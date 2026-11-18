@@ -43,6 +43,25 @@ The LLM chooses only the wording and the teaching strategy. The buttons a cue
 offers are fixed for each trigger type, and the main process accepts only an
 action that the cue actually offered.
 
+## Evals and tracing
+
+**Tracing** (`electron/tracing/`): every Tutor turn, Coach decision and Planner
+call is written as one JSON line, with its model and tool steps, latency, tokens
+and errors. Files are `userData/traces/YYYY-MM-DD.jsonl`, kept for 14 days and
+stored only on this computer. The **Agent insights** page (link in the chat
+settings) shows latency p50/p95, error rate, tool use and how often each Coach
+strategy actually helped.
+
+**Evals** (`evals/`):
+
+| Suite | What it checks | How it runs |
+|---|---|---|
+| Coach scenarios | 13 scripted camera sessions through the real Coach. 7 must stay quiet (correct form, a short glitch, hand out of frame, thumb only, browsing, muted) and 6 must cue with the right finger, outcome and escalation. | Offline, part of `npm test` (CI gate) |
+| Tutor cases | 27 messages with seeded student state, run against the real tools: grounding, actions, live feedback, personalisation, planning, safety. Graders check tool calls, arguments, navigation and reply rules. Optional LLM judge (grounded / personalised / rubric, 1-5). Reports pass@k and pass^k with `--repeat`. | `npm run eval:live` (needs `GEMINI_API_KEY`, uses API calls) |
+| Coach cues | Real Gemini cues for 7 triggers. Graded on allowed strategy, length, naming the finger, correct direction (never "bend more" for a bent finger) and avoiding a strategy that already failed. | `npm run eval:live` |
+
+Reports are written to `evals/reports/` (JSON and Markdown).
+
 ## Run
 
 ```bash
@@ -63,6 +82,8 @@ planner/.venv/Scripts/pip install -r planner/requirements.txt   # Windows
 ## Tests
 
 ```bash
-npm test               # Node: agents, coach, store, tools, planner client, camera
+npm test               # Node: agents, coach (incl. scenario evals), tracing, store, tools, planner client, camera
+npm run eval           # Coach scenario report (offline)
+npm run eval:live      # + Tutor cases, live Coach cues and LLM judge (GEMINI_API_KEY)
 npm run test:planner   # Python: LangGraph planner
 ```

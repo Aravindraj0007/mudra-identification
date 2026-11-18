@@ -70,6 +70,7 @@
                     <p id="chat-key-status" class="chat-settings-status"></p>
                     <label class="chat-settings-toggle"><input id="chat-coach-toggle" type="checkbox"> Live coach tips while practising</label>
                     <button id="chat-reset" type="button" class="chat-link-btn">Start a new conversation</button>
+                    <a id="chat-insights-link" class="chat-link-btn" href="#">Agent insights (traces, latency, coach results)</a>
                 </div>
 
                 <div id="chat-messages" class="chat-messages">
@@ -124,6 +125,7 @@
     const keyStatus = $('chat-key-status');
     const resetBtn = $('chat-reset');
     const coachToggle = $('chat-coach-toggle');
+    $('chat-insights-link').href = new URL('../pages/agent-insights.html', scriptSrc).href;
     const coachApi = window.electronAPI && window.electronAPI.coach;
 
     let isOpen = false;

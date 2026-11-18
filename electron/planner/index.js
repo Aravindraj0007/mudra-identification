@@ -6,13 +6,26 @@
  */
 const { weekStartFor } = require('./today');
 
-function createPlannerService({ client, progress, knowledge, now = () => Date.now() }) {
+function createPlannerService({ client, progress, knowledge, now = () => Date.now(), tracer = null }) {
     let chain = Promise.resolve();
     const serial = (fn) => {
         const run = chain.then(fn, fn);
         chain = run.catch(() => {});
         return run;
     };
+
+    /** Trace each call to the Python graph (status, draft source, latency). */
+    async function traced(method, fn) {
+        const run = tracer ? tracer.startRun('planner', { method }) : null;
+        try {
+            const r = await fn();
+            run?.end({ status: r?.status, source: r?.source, error: r?.error ? String(r.error).slice(0, 120) : undefined });
+            return r;
+        } catch (e) {
+            run?.end({ error: String(e.message).slice(0, 120) });
+            throw e;
+        }
+    }
 
     function afterResult(weekStart, result) {
         if (result.status === 'awaiting_approval') progress.setPendingPlanWeek(weekStart);
@@ -26,7 +39,7 @@ function createPlannerService({ client, progress, knowledge, now = () => Date.no
             const weekStart = weekStartFor(now());
             const summary = progress.getSummary();
             const minutes = Number(minutesPerDay) || Number(summary.profile?.minutesPerDay) || 15;
-            const result = await client.request('start', {
+            const result = await traced(restart ? 'start(restart)' : 'start', () => client.request('start', {
                 week_start: weekStart,
                 minutes_per_day: Math.max(5, Math.min(120, Math.round(minutes))),
                 restart: Boolean(restart),
@@ -39,7 +52,7 @@ function createPlannerService({ client, progress, knowledge, now = () => Date.no
                     coachFlags: progress.getCoachFlags ? progress.getCoachFlags() : [],
                 },
                 catalog: { single: knowledge.listNames('single'), double: knowledge.listNames('double') },
-            });
+            }));
             return afterResult(weekStart, result);
         });
     }
@@ -47,7 +60,7 @@ function createPlannerService({ client, progress, knowledge, now = () => Date.no
     function resume({ action, feedback = '' } = {}) {
         return serial(async () => {
             const weekStart = weekStartFor(now());
-            const result = await client.request('resume', { week_start: weekStart, action, feedback });
+            const result = await traced(`resume(${action})`, () => client.request('resume', { week_start: weekStart, action, feedback }));
             return afterResult(weekStart, result);
         });
     }

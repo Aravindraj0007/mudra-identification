@@ -40,6 +40,7 @@ function createAgent({
     maxContents = 40,
     timeoutMs = 30000,
     logger = console,
+    tracer = null,
 }) {
     let contents = [];
     let transcript = [];
@@ -107,12 +108,20 @@ function createAgent({
         busy = true;
         const startLen = contents.length;
         const toolsUsed = [];
+        const run = tracer ? tracer.startRun('tutor', { input: tracer.preview(text) }) : null;
         contents.push({ role: 'user', parts: [{ text: text.trim() }] });
 
         try {
             for (let round = 0; round <= maxToolRounds; round++) {
+                const t0 = Date.now();
                 const data = await callModel(apiKey, round < maxToolRounds);
                 const content = data.candidates?.[0]?.content;
+                run?.step('model', {
+                    latencyMs: Date.now() - t0,
+                    usage: data.usageMetadata,
+                    finishReason: data.candidates?.[0]?.finishReason,
+                    toolCalls: (content?.parts || []).filter(p => p.functionCall).map(p => p.functionCall.name),
+                });
                 if (!content || !Array.isArray(content.parts)) {
                     throw new AgentError(data.promptFeedback?.blockReason ? 'BLOCKED' : 'EMPTY_RESPONSE');
                 }
@@ -126,6 +135,7 @@ function createAgent({
                     const ts = Date.now();
                     transcript.push({ role: 'user', text: text.trim(), ts }, { role: 'model', text: reply, ts });
                     trim();
+                    run?.end({ reply, toolsUsed });
                     return { reply, toolsUsed };
                 }
 
@@ -134,7 +144,9 @@ function createAgent({
                     const { name, args } = functionCall;
                     toolsUsed.push(name);
                     logger.log?.(`[Tutor] tool ${name}`, JSON.stringify(args || {}).slice(0, 200));
+                    const t1 = Date.now();
                     const response = await executeTool(name, args || {});
+                    run?.step('tool', { name, args: args || {}, latencyMs: Date.now() - t1, error: response?.error ? String(response.error).slice(0, 120) : undefined });
                     responses.push({ functionResponse: { name, response } });
                 }
                 contents.push({ role: 'user', parts: responses });
@@ -144,6 +156,7 @@ function createAgent({
             contents = contents.slice(0, startLen);
             const code = e instanceof AgentError ? e.code : 'API_ERROR';
             logger.error?.('[Tutor] error', code, e.detail || e.message);
+            run?.end({ error: code, toolsUsed });
             return { error: code, toolsUsed };
         } finally {
             busy = false;

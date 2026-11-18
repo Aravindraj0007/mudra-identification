@@ -15,6 +15,7 @@ const { buildSnapshot } = require('./learner-model');
 const { createObserver } = require('../coach/detectors');
 const { createDecider } = require('../coach/decide');
 const { createCoach } = require('../coach/coach');
+const { createTracer, summarize } = require('../tracing/tracer');
 
 const NAV_DELAY_MS = 1500;
 
@@ -49,6 +50,7 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     });
     const config = createConfig({ filePath: path.join(userData, 'tutor-config.json'), safeStorage });
     const live = createLiveState();
+    const tracer = createTracer({ dir: path.join(userData, 'traces') });
     const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
     // Python LangGraph planner (spawned lazily; API key passed via env, never stored by Python)
@@ -60,7 +62,7 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
             PLANNER_DB: path.join(userData, 'planner-checkpoints.sqlite'),
         }),
     });
-    const planner = createPlannerService({ client: plannerClient, progress, knowledge });
+    const planner = createPlannerService({ client: plannerClient, progress, knowledge, tracer });
 
     let pendingNav = null;
     let planCard = null;
@@ -81,13 +83,14 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
         model,
         // Personalisation: a fresh student snapshot goes into the system prompt every turn
         getContext: () => buildSnapshot(progress.getSummary()),
+        tracer,
     });
 
     // Live coach: watches practice frames/attempts and steps in on its own (see electron/coach)
     const plannerInstalled = Boolean(resolvePlannerCommand(appRoot));
     const coach = createCoach({
         observer: createObserver({ knowledge, normalize: normalizeMudraName }),
-        decider: createDecider({ getApiKey: config.getApiKey, model }),
+        decider: createDecider({ getApiKey: config.getApiKey, model, tracer }),
         store: progress,
         knowledge,
         normalize: normalizeMudraName,
@@ -180,6 +183,10 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     });
     handle('coach:setEnabled', (on) => coach.setEnabled(on === true));
     handle('coach:getStatus', () => ({ enabled: coach.isEnabled() }));
+    handle('insights:get', () => summarize(
+        tracer.readRecent({ days: 7 }),
+        progress.getInterventions({ since: Date.now() - 7 * 24 * 60 * 60 * 1000 }),
+    ));
 
     const safely = (label, fn) => {
         try { fn(); } catch (e) { console.error(`[Coach] ${label}:`, e.message); }

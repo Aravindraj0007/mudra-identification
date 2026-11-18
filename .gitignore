@@ -28,3 +28,6 @@ planner/build/
 planner/dist/
 *.sqlite
 .pytest_cache/
+
+# Agent eval reports (generated)
+evals/reports/

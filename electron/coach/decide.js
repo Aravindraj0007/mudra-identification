@@ -105,12 +105,16 @@ function createDecider({
     model = 'gemini-2.5-flash',
     timeoutMs = 6000,
     logger = console,
+    tracer = null,
 } = {}) {
     async function decide(trigger, ctx = {}) {
-        const fallback = () => ruleDecision(trigger, ctx);
+        const label = `${trigger.type} ${trigger.mudra}${trigger.finger ? ` ${trigger.finger}` : ''}`;
+        const run = tracer ? tracer.startRun('coach', { trigger: label }) : null;
+        const finish = (d, extra = {}) => { run?.end({ source: d.source, strategy: d.strategy, ...extra }); return d; };
+        const fallback = (reason) => finish(ruleDecision(trigger, ctx), reason ? { fallbackReason: reason } : {});
         const allowed = STRATEGIES[trigger.type];
         const apiKey = getApiKey();
-        if (!apiKey || !allowed) return fallback();
+        if (!apiKey || !allowed) return fallback(apiKey ? 'unknown trigger' : 'no api key');
         // A breakthrough or plan offer is fully determined: no need to spend an LLM call
         if (allowed.length === 1 && trigger.type !== 'finger_fix') return fallback();
 
@@ -131,6 +135,7 @@ function createDecider({
                 thinkingConfig: { thinkingBudget: 0 },
             },
         };
+        const t0 = Date.now();
         try {
             const res = await fetchImpl(`${API_BASE}/${model}:generateContent`, {
                 method: 'POST',
@@ -140,14 +145,15 @@ function createDecider({
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            run?.step('model', { latencyMs: Date.now() - t0, usage: data.usageMetadata });
             const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
             const out = JSON.parse(text);
             const message = typeof out.message === 'string' ? out.message.replace(/\s+/g, ' ').trim() : '';
             if (!allowed.includes(out.strategy) || !message) throw new Error('invalid decision');
-            return { strategy: out.strategy, message: message.slice(0, MAX_MESSAGE), source: 'llm' };
+            return finish({ strategy: out.strategy, message: message.slice(0, MAX_MESSAGE), source: 'llm' });
         } catch (e) {
             logger.warn?.('[Coach] LLM decision failed, using rules:', e.message);
-            return fallback();
+            return fallback(String(e.message).slice(0, 80));
         }
     }
 
