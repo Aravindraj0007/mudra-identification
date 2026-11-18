@@ -1987,6 +1987,42 @@ p {
     cursor: pointer;
 }
 
+/* --- Camera picker (built-in / external USB webcam) --- */
+.camera-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px 12px;
+    margin-top: var(--spacing-md);
+    font-family: var(--font-body);
+    font-size: 0.85rem;
+    color: var(--color-dark);
+}
+
+.camera-picker label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+}
+
+.camera-picker select {
+    max-width: 260px;
+    padding: 6px 10px;
+    border: 1px solid var(--color-gray-light);
+    border-radius: var(--radius-md);
+    background: white;
+    font: inherit;
+    font-weight: 400;
+    cursor: pointer;
+}
+
+.camera-picker-hint {
+    color: var(--color-gray);
+    font-size: 0.8rem;
+}
+
 /* --- Weekly plan card --- */
 .chat-plan-card {
     align-self: stretch;

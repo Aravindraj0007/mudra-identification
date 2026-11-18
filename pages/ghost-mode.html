@@ -348,6 +348,7 @@
 
     <!-- Our modules -->
     <script src="../js/mudra-constants.js"></script>
+    <script src="../js/camera-picker.js"></script>
     <script src="../js/mudra-inference.js"></script>
     <script src="../js/mudra-detection.js"></script>
 
@@ -479,15 +480,31 @@
                 });
                 hands.onResults(onResults);
 
-                camera = new Camera(video, {
-                    onFrame: async () => { if (hands) await hands.send({ image: video }); },
-                    width: 640,
-                    height: 480
-                });
-                camera.start();
+                openCamera();
                 updateDisplay();
                 startAttempt();
             }
+
+            // Open the chosen camera (built-in or external USB webcam); also used when switching cameras
+            async function openCamera() {
+                try {
+                    await window.MudraCamera.open(video);
+                    if (!camera) {
+                        camera = window.MudraCamera.startFrameLoop(video, async () => {
+                            if (hands) await hands.send({ image: video });
+                        });
+                    }
+                } catch (err) {
+                    console.error('Camera error:', err);
+                    const loadingText = document.getElementById('loading-text');
+                    if (loadingText) loadingText.textContent = 'Could not access the camera';
+                    alert('Could not access the camera. Check that it is connected and not used by another app.');
+                }
+            }
+
+            window.MudraCamera.mountPicker(document.querySelector('.nav-buttons-large'), {
+                onChange: () => { if (camera) openCamera(); }
+            });
 
             // Handle detection results - SIMPLE AND DIRECT
             async function onResults(results) {
@@ -656,7 +673,7 @@
             // Keyboard
             document.addEventListener('keydown', (e) => {
                 // Don't hijack keys while typing in the tutor chat
-                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+                if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
                 if (e.key === 'ArrowRight') nextMudra();
                 if (e.key === 'ArrowLeft') prevMudra();
                 if (e.key === 'g') toggleGhost();

@@ -512,6 +512,7 @@
     <script src="../js/main.js"></script>
     <!-- Core Modules -->
     <script src="../js/mudra-constants.js"></script>
+    <script src="../js/camera-picker.js"></script>
     <script src="../js/mudra-inference.js"></script>
     <script src="../js/mudra-detection.js"></script>
 
@@ -531,7 +532,16 @@
             let running = false;
             let modelsLoaded = false;
             let video, canvas, ctx, landmarkCanvas, landmarkCtx;
-            let hands, camera;
+            let hands, camera; // camera = stop function of the frame loop
+
+            // Camera picker (built-in or external USB webcam); switching restarts the stream live
+            window.MudraCamera.mountPicker(document.querySelector('.controls'), {
+                onChange: () => {
+                    if (running && video) {
+                        window.MudraCamera.open(video).catch(err => alert('Could not open that camera: ' + err.message));
+                    }
+                }
+            });
             let sessionTimer, startTime;
             let uniqueMap = {}, lastMudra = null;
             let lastDetectTime = 0;
@@ -918,19 +928,12 @@
 
                 hands.onResults(onResults);
 
-                // Initialize camera with optimized frame rate
-                camera = new Camera(video, {
-                    onFrame: async () => {
-                        if (running) {
-                            await hands.send({ image: video });
-                        }
-                    },
-                    width: 640,
-                    height: 480,
-                    facingMode: 'user'
-                });
-
-                camera.start().then(() => {
+                // Open the chosen camera (built-in or external USB webcam) and feed frames to MediaPipe
+                window.MudraCamera.open(video).then(() => {
+                    if (camera) camera();
+                    camera = window.MudraCamera.startFrameLoop(video, async () => {
+                        if (running) await hands.send({ image: video });
+                    });
                     $('placeholder').style.display = 'none';
                     $('startBtn').style.display = 'none';
                     $('stopBtn').style.display = 'inline-flex';
@@ -951,8 +954,10 @@
                 clearInterval(sessionTimer);
 
                 if (camera) {
-                    camera.stop();
+                    camera(); // stop the frame loop
+                    camera = null;
                 }
+                window.MudraCamera.stop(video);
 
                 $('placeholder').style.display = 'flex';
                 $('startBtn').style.display = 'inline-flex';
