@@ -54,9 +54,7 @@
       "assets/**/*",
       "ml/models/**/*",
       "index.html",
-      "!**/*.map",
-      "!**/node_modules/**/*",
-      "!node_modules/**/*"
+      "!**/*.map"
     ],
     "extraResources": [
       {

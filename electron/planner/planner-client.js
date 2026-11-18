@@ -78,22 +78,27 @@ function createPlannerClient({
                 }
             });
             child.stderr.on('data', (d) => logger.log?.('[Planner]', d.toString().trim()));
+            child.stdin.on('error', (err) => logger.error?.('[Planner] stdin error:', err.message));
+            // Only the current process may reset state or fail pending requests:
+            // a process stopped earlier (e.g. after an API key change) must not affect its replacement.
             child.on('error', (err) => {
                 clearTimeout(timer);
                 reject(err);
-                if (proc === child) { proc = null; ready = null; }
-                failAll(err);
+                if (proc === child) { proc = null; ready = null; failAll(err); }
             });
             child.on('exit', (code) => {
                 clearTimeout(timer);
-                reject(new Error(`Planner service exited (code ${code})`));
-                if (proc === child) { proc = null; ready = null; }
-                failAll(new Error(`Planner service exited (code ${code})`));
+                const err = new Error(`Planner service exited (code ${code})`);
+                reject(err);
+                if (proc === child) { proc = null; ready = null; failAll(err); }
             });
         });
-        // Avoid unhandled-rejection noise; callers observe the error through request()
-        ready.catch(() => {});
-        return ready;
+        // A failed start (timeout, crash) resets the client so the next request respawns cleanly
+        const thisReady = ready;
+        thisReady.catch(() => {
+            if (proc === child && ready === thisReady) stop();
+        });
+        return thisReady;
     }
 
     async function ensureRunning() {

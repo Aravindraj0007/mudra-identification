@@ -70,3 +70,19 @@ def test_fallback_plan_is_always_valid(learner, catalog):
         for budget in (5, 15, 60):
             _, errors = validate_plan(fallback_plan(focus, catalog, budget), focus, catalog, budget)
             assert errors == [], (level, budget, errors)
+
+
+def test_validator_survives_malformed_items(catalog):
+    focus = [{"name": "Suchi", "reason": "x"}]
+    plan = good_plan(["Suchi"])
+    plan["days"][0]["items"] = ["not an object"]
+    plan["days"][1]["items"] = [{"activity": "quiz", "mudras": "Suchi", "minutes": 5}]
+    plan["days"][2]["items"] = [{"activity": "quiz", "mudras": ["Suchi"], "minutes": 0.5}]
+    plan["days"][3]["items"] = [{"activity": "quiz", "mudras": ["Suchi"], "minutes": True}]
+    plan["days"][4]["items"] = "nope"
+    _, errors = validate_plan(plan, focus, catalog, 15)
+    text = " | ".join(errors)
+    assert "each item must be an object" in text
+    assert "must be a list of names" in text
+    assert text.count("at least 1 whole minute") == 2
+    assert "'items' must be a list" in text

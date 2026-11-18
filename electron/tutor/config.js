@@ -10,7 +10,8 @@ function createConfig({ filePath, safeStorage, env = process.env }) {
     function read() {
         try {
             return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-        } catch (_) {
+        } catch (e) {
+            if (e.code !== 'ENOENT') console.error('[Tutor] Could not read tutor config:', e.message);
             return {};
         }
     }
@@ -25,7 +26,9 @@ function createConfig({ filePath, safeStorage, env = process.env }) {
         if (cfg.plain) return cfg.apiKey;
         try {
             return safeStorage.decryptString(Buffer.from(cfg.apiKey, 'base64'));
-        } catch (_) {
+        } catch (e) {
+            // e.g. Windows profile/keychain changed: the key exists but can no longer be decrypted
+            console.error('[Tutor] Saved API key could not be decrypted; please enter it again:', e.message);
             return null;
         }
     }

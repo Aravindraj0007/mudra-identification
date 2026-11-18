@@ -44,6 +44,7 @@ async function initializeInference() {
         // Load class names
         // Load class names
         const response = await fetch(MODEL_PATHS.classes);
+        if (!response.ok) throw new Error(`Could not load class names (${response.status})`);
         rfClasses = await response.json();
 
         return true;
@@ -57,6 +58,7 @@ async function initializeInference() {
 // MEMORY OPTIMIZATION: Reusable tensor
 // ============================================================
 let _featureTensor = null;
+let _warnedProbFormat = false;
 
 function getFeatureTensor() {
     if (!_featureTensor) {
@@ -218,9 +220,11 @@ async function detectSingleHandML(landmarks) {
             }
         }
 
-        // Fallback confidence
-        if (maxProb === 0 && prediction) {
-            maxProb = 0.6;
+        // Unknown probability format: report zero confidence rather than inventing one
+        // (a made-up value would let an unverified prediction pass the detection thresholds)
+        if (maxProb === 0 && prediction && !_warnedProbFormat) {
+            _warnedProbFormat = true;
+            console.warn('ML model returned a prediction without readable probabilities; ignoring its vote.');
         }
 
         return {

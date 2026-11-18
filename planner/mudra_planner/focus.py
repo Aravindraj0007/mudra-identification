@@ -7,7 +7,13 @@ MAX_FOCUS = 5
 
 
 def _struggle_count(info: dict[str, Any]) -> int:
-    return sum(int(s.get("count", 0)) for s in info.get("struggles") or [])
+    total = 0
+    for s in (info or {}).get("struggles") or []:
+        try:
+            total += int(s.get("count") or 0)
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return total
 
 
 def select_focus(learner: dict[str, Any], profile: dict[str, Any], catalog: dict[str, list[str]],
@@ -29,11 +35,26 @@ def select_focus(learner: dict[str, Any], profile: dict[str, Any], catalog: dict
     double = list(catalog.get("double") or [])
     level = (profile or {}).get("level") or "beginner"
 
-    review = [(m, "due for review") for m in learner.get("reviewDue") or []]
-    learning = sorted(by_status.get("learning") or [], key=lambda m: -_struggle_count(mudras.get(m, {})))
-    learning = [(m, "struggling: " + ", ".join(f"{s['finger']} {s['issue']}" for s in mudras[m]["struggles"])
-                 if mudras.get(m, {}).get("struggles") else "currently learning") for m in learning]
-    practiced = [(m, "practiced, close to mastery") for m in by_status.get("practiced") or []
+    # Only catalog mudras can be planned (stale/renamed names would make every draft invalid)
+    known = {m.lower(): m for m in single + double}
+
+    def in_catalog(names):
+        out = []
+        for n in names or []:
+            c = known.get(str(n).lower())
+            if c and c not in out:
+                out.append(c)
+        return out
+
+    def struggle_text(m):
+        parts = [f"{s.get('finger', '?')} {s.get('issue', '')}".strip()
+                 for s in (mudras.get(m) or {}).get("struggles") or [] if isinstance(s, dict)]
+        return "struggling: " + ", ".join(parts) if parts else "currently learning"
+
+    review = [(m, "due for review") for m in in_catalog(learner.get("reviewDue"))]
+    learning = sorted(in_catalog(by_status.get("learning")), key=lambda m: -_struggle_count(mudras.get(m, {})))
+    learning = [(m, struggle_text(m)) for m in learning]
+    practiced = [(m, "practiced, close to mastery") for m in in_catalog(by_status.get("practiced"))
                  if m not in dict(review)]
 
     allowed_new = single if level == "beginner" else single + double

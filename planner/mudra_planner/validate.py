@@ -38,17 +38,26 @@ def validate_plan(plan: Any, focus: list[dict[str, str]], catalog: dict[str, lis
             errors.append(f"Day {i} is not an object.")
             continue
         items = day.get("items") or []
+        if not isinstance(items, list):
+            errors.append(f"Day {i}: 'items' must be a list.")
+            items = []
         total = 0
         clean_items = []
         for item in items:
+            if not isinstance(item, dict):
+                errors.append(f"Day {i}: each item must be an object.")
+                continue
             activity = str(item.get("activity", "")).lower()
             minutes = item.get("minutes")
             names = item.get("mudras") or []
             if activity not in ACTIVITIES:
                 errors.append(f"Day {i}: unknown activity '{item.get('activity')}'. Use one of {', '.join(ACTIVITIES)}.")
                 continue
-            if not isinstance(minutes, (int, float)) or minutes <= 0:
-                errors.append(f"Day {i}: '{activity}' needs a positive number of minutes.")
+            if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or int(minutes) < 1:
+                errors.append(f"Day {i}: '{activity}' needs at least 1 whole minute.")
+                continue
+            if not isinstance(names, list):
+                errors.append(f"Day {i}: 'mudras' for '{activity}' must be a list of names.")
                 continue
             if not names:
                 errors.append(f"Day {i}: '{activity}' has no mudras.")

@@ -11,91 +11,140 @@ let mainWindow;
 let tutor = null;
 let pythonProcess = null;
 let isPythonReady = false;
-let detectQueue = [];
+let startPromise = null;   // single in-flight startup (no polling)
+let detectQueue = [];      // FIFO of { resolve, timer } matching Python's one-line-per-frame replies
+
+const APP_ROOT = path.join(__dirname, '..');
+const PY_START_TIMEOUT_MS = 120000;
+const DETECT_TIMEOUT_MS = 15000;
+const MAX_FRAME_CHARS = 5 * 1024 * 1024;
+const FRAME_RE = /^(data:image\/(jpeg|png|webp);base64,)?[A-Za-z0-9+/=]+$/;
 
 // Platform-specific Python path
-const VENV_PYTHON = process.platform === 'win32' 
+const VENV_PYTHON = process.platform === 'win32'
     ? path.join(__dirname, '../ml/venv/Scripts/python.exe')
     : path.join(__dirname, '../ml/venv/bin/python');
 const SCRIPT_PATH = path.join(__dirname, '../ml/mudra_inference.py');
 
+/** Only our own app pages may use IPC (not other file:// pages or remote content). */
+function isTrustedSender(event) {
+    try {
+        const url = new URL(event.senderFrame?.url || '');
+        if (url.protocol !== 'file:') return false;
+        const filePath = path.normalize(decodeURIComponent(url.pathname).replace(/^\/([A-Za-z]:)/, '$1'));
+        return filePath.toLowerCase().startsWith(path.normalize(APP_ROOT).toLowerCase());
+    } catch (_) {
+        return false;
+    }
+}
+
+function failQueuedDetections(message) {
+    for (const req of detectQueue.splice(0)) {
+        clearTimeout(req.timer);
+        req.resolve({ error: message });
+    }
+}
+
 function spawnPythonProcess() {
-    return new Promise((resolve, reject) => {
-        if (pythonProcess) {
-            if (isPythonReady) return resolve(true);
-            return setTimeout(() => resolve(spawnPythonProcess()), 100);
-        }
+    if (pythonProcess && isPythonReady) return Promise.resolve(true);
+    if (startPromise) return startPromise;
 
+    startPromise = new Promise((resolve, reject) => {
         console.log('[PY] Spawning Python process...', VENV_PYTHON);
-
+        let child;
         try {
-            pythonProcess = spawn(VENV_PYTHON, ['-u', SCRIPT_PATH]);
-
-            // Handle Stdout (Data + Ready signal)
-            let buffer = '';
-            pythonProcess.stdout.on('data', (data) => {
-                buffer += data.toString();
-                const lines = buffer.split('\n');
-                buffer = lines.pop(); // Keep incomplete line
-
-                for (const line of lines) {
-                    const trimmed = line.trim();
-                    if (!trimmed) continue;
-
-                    if (trimmed === 'READY') {
-                        console.log('[PY] Python Engine Ready');
-                        isPythonReady = true;
-                        resolve(true);
-                    } else if (trimmed.startsWith('{')) {
-                        // JSON response
-                        try {
-                            const result = JSON.parse(trimmed);
-                            // Resolve the oldest request
-                            const req = detectQueue.shift();
-                            if (req) req.resolve(result);
-                        } catch (e) {
-                            console.error('[PY] JSON Parse Error:', e);
-                        }
-                    } else {
-                        console.log('[PY] stdout:', trimmed);
-                    }
-                }
-            });
-
-            // Handle Stderr (Logs)
-            pythonProcess.stderr.on('data', (data) => {
-                const msg = data.toString().trim();
-                // Filter out common pytorch log spam if needed
-                console.log(`[PY-LOG] ${msg}`);
-            });
-
-            pythonProcess.on('error', (err) => {
-                console.error('[PY] Failed to start:', err);
-                isPythonReady = false;
-                reject(err);
-            });
-
-            pythonProcess.on('close', (code) => {
-                console.log(`[PY] Process exited with code ${code}`);
-                pythonProcess = null;
-                isPythonReady = false;
-            });
-
+            // The Gemini API key must not leak into this process
+            const env = { ...process.env, PYTHONUNBUFFERED: '1' };
+            delete env.GEMINI_API_KEY;
+            child = spawn(VENV_PYTHON, ['-u', SCRIPT_PATH], { env, windowsHide: true });
         } catch (e) {
             console.error('[PY] Spawn error:', e);
-            reject(e);
+            return reject(e);
         }
+        pythonProcess = child;
+
+        const startTimer = setTimeout(() => {
+            reject(new Error('Python model did not start in time'));
+            child.kill();
+        }, PY_START_TIMEOUT_MS);
+
+        let buffer = '';
+        child.stdout.on('data', (data) => {
+            buffer += data.toString();
+            const lines = buffer.split('\n');
+            buffer = lines.pop(); // Keep incomplete line
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed) continue;
+
+                if (trimmed === 'READY') {
+                    console.log('[PY] Python Engine Ready');
+                    clearTimeout(startTimer);
+                    isPythonReady = true;
+                    resolve(true);
+                } else if (trimmed.startsWith('{')) {
+                    // One JSON line per frame: it always answers the oldest request
+                    const req = detectQueue.shift();
+                    let result;
+                    try {
+                        result = JSON.parse(trimmed);
+                    } catch (e) {
+                        console.error('[PY] JSON Parse Error:', e);
+                        result = { error: 'Invalid response from detector' };
+                    }
+                    if (req) {
+                        clearTimeout(req.timer);
+                        req.resolve(result);
+                    }
+                } else {
+                    console.log('[PY] stdout:', trimmed);
+                }
+            }
+        });
+
+        child.stderr.on('data', (data) => {
+            console.log(`[PY-LOG] ${data.toString().trim()}`);
+        });
+        child.stdin.on('error', (err) => console.error('[PY] stdin error:', err.message));
+
+        child.on('error', (err) => {
+            console.error('[PY] Failed to start:', err);
+            clearTimeout(startTimer);
+            reject(err);
+        });
+
+        child.on('close', (code) => {
+            console.log(`[PY] Process exited with code ${code}`);
+            clearTimeout(startTimer);
+            reject(new Error(`Python exited before it was ready (code ${code})`)); // no-op if already resolved
+            if (pythonProcess === child) {
+                pythonProcess = null;
+                isPythonReady = false;
+                failQueuedDetections('Detector stopped');
+            }
+        });
     });
+
+    const current = startPromise;
+    current.catch(() => {}).finally(() => {
+        if (startPromise === current) startPromise = null;
+    });
+    return current;
 }
 
 function killPythonProcess() {
     if (pythonProcess) {
-        pythonProcess.kill();
+        const child = pythonProcess;
         pythonProcess = null;
+        isPythonReady = false;
+        failQueuedDetections('Detector stopped');
+        child.kill();
     }
 }
 
-ipcMain.handle('mudra:init', async () => {
+ipcMain.handle('mudra:init', async (event) => {
+    if (!isTrustedSender(event)) return { success: false, error: 'FORBIDDEN' };
     try {
         await spawnPythonProcess();
         return { success: true };
@@ -105,30 +154,38 @@ ipcMain.handle('mudra:init', async () => {
     }
 });
 
-// imageData is now a Base64 string from the frontend
+// imageData is a base64 (data URL) JPEG string from the frontend
 ipcMain.handle('mudra:detect', async (event, base64Image) => {
+    if (!isTrustedSender(event)) return { error: 'FORBIDDEN' };
+    if (typeof base64Image !== 'string' || base64Image.length > MAX_FRAME_CHARS || !FRAME_RE.test(base64Image)) {
+        return { error: 'Invalid image data' }; // also rejects newlines, which would desync the protocol
+    }
     if (!isPythonReady || !pythonProcess) {
         return { error: 'Python model not ready' };
     }
 
     return new Promise((resolve) => {
-        // Queue the resolution
-        detectQueue.push({ resolve });
+        const req = { resolve, timer: null };
+        req.timer = setTimeout(() => {
+            const idx = detectQueue.indexOf(req);
+            if (idx !== -1) detectQueue.splice(idx, 1);
+            resolve({ error: 'Detection timed out' });
+        }, DETECT_TIMEOUT_MS);
+        detectQueue.push(req);
 
-        // Write to stdin
-        // Ensure newline for readline() in python
         try {
             pythonProcess.stdin.write(base64Image + '\n');
         } catch (e) {
-            // Handle write error (pipe closed etc)
-            const req = detectQueue.pop(); // remove self
-            if (req) req.resolve({ error: 'Pipe write error' });
+            const idx = detectQueue.indexOf(req);
+            if (idx !== -1) detectQueue.splice(idx, 1);
+            clearTimeout(req.timer);
+            resolve({ error: 'Pipe write error' });
         }
     });
 });
 
 ipcMain.handle('mudra:getClasses', () => {
-    // Return placeholder - classes are now managed by Python model
+    // Classes are managed by the Python model
     return [];
 });
 
@@ -146,6 +203,15 @@ const createWindow = () => {
         autoHideMenuBar: true,
     });
 
+    // Lock navigation to the app's own pages; never open new windows
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    mainWindow.webContents.on('will-navigate', (event, url) => {
+        if (!isTrustedSender({ senderFrame: { url } })) {
+            event.preventDefault();
+            console.warn('[Security] Blocked navigation to', url);
+        }
+    });
+
     mainWindow.loadFile(path.join(__dirname, '../index.html'));
 
     if (process.argv.includes('--dev')) {
@@ -154,17 +220,13 @@ const createWindow = () => {
 };
 
 app.whenReady().then(async () => {
-    // Grant camera and microphone permissions (required for Windows)
+    // Grant the camera (required for Windows) only to the app's own pages; deny everything else
     session.defaultSession.setPermissionRequestHandler((webContents, permission, callback) => {
-        const allowedPermissions = ['media', 'mediaKeySystem', 'geolocation', 'notifications'];
-        if (allowedPermissions.includes(permission)) {
-            callback(true);
-        } else {
-            callback(false);
-        }
+        const fromApp = isTrustedSender({ senderFrame: { url: webContents.getURL() } });
+        callback(permission === 'media' && fromApp);
     });
 
-    spawnPythonProcess().catch(e => console.log('Early spawn failed, will retry on init:', e));
+    spawnPythonProcess().catch(e => console.error('[PY] Early spawn failed, will retry on init:', e.message));
 
     try {
         tutor = require('./tutor').registerTutor({

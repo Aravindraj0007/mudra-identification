@@ -1,5 +1,11 @@
 import sys
 import json
+
+# Protocol lines go to the real stdout; anything libraries print goes to stderr so it
+# cannot desynchronise the one-line-per-frame protocol with the Electron app.
+PROTOCOL_OUT = sys.stdout
+sys.stdout = sys.stderr
+
 import base64
 import cv2
 import numpy as np
@@ -24,7 +30,7 @@ def main():
         if not model_path.exists():
             logger.error(f"Model file not found at: {model_path}")
             logger.error(f"Please ensure final.pt is in the ml/models/ directory")
-            print(json.dumps({"error": f"Model file not found: {model_path}"}), flush=True)
+            print(json.dumps({"error": f"Model file not found: {model_path}"}), file=PROTOCOL_OUT, flush=True)
             sys.exit(1)
         
         # Load model
@@ -33,7 +39,7 @@ def main():
         logger.info("Model loaded successfully")
 
         # Ready signal
-        print("READY", flush=True)
+        print("READY", file=PROTOCOL_OUT, flush=True)
 
         # Enforce class names to match the 16-class final.pt model
         CLASSES = [
@@ -64,7 +70,7 @@ def main():
 
                 if img is None:
                     logger.error("Failed to decode image")
-                    print(json.dumps({"error": "Image decode failed"}), flush=True)
+                    print(json.dumps({"error": "Image decode failed"}), file=PROTOCOL_OUT, flush=True)
                     continue
 
                 # Run inference
@@ -99,11 +105,11 @@ def main():
                             }
                 
                 # Send result
-                print(json.dumps(result_data), flush=True)
+                print(json.dumps(result_data), file=PROTOCOL_OUT, flush=True)
 
             except Exception as e:
                 logger.error(f"Error during inference loop: {e}")
-                print(json.dumps({"error": str(e)}), flush=True)
+                print(json.dumps({"error": str(e)}), file=PROTOCOL_OUT, flush=True)
 
     except Exception as e:
         logger.error(f"Fatal error: {e}")

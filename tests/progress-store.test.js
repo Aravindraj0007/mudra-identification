@@ -59,10 +59,29 @@ test('persists across instances and recovers from corrupt file', () => {
     createProgressStore(file).saveNote('Worked on Pataka');
     assert.equal(createProgressStore(file).getSummary().recentNotes[0].summary, 'Worked on Pataka');
 
-    fs.writeFileSync(file, '{not json');
-    const store = createProgressStore(file);
-    assert.equal(store.getSummary().totalAttempts, 0);
-    assert.ok(fs.existsSync(`${file}.bak`));
+    const errors = [];
+    const origError = console.error;
+    console.error = (...a) => errors.push(a.join(' '));
+    try {
+        fs.writeFileSync(file, '{not json');
+        createProgressStore(file, { now: () => 111 });
+        fs.writeFileSync(file, '{also broken');
+        const store = createProgressStore(file, { now: () => 222 });
+        assert.equal(store.getSummary().totalAttempts, 0);
+    } finally {
+        console.error = origError;
+    }
+    // Each corruption keeps its own copy; nothing is overwritten, and it is logged
+    assert.equal(fs.readFileSync(`${file}.corrupt-111`, 'utf8'), '{not json');
+    assert.equal(fs.readFileSync(`${file}.corrupt-222`, 'utf8'), '{also broken');
+    assert.equal(errors.length, 2);
+});
+
+test('an unreadable file is not treated as corrupt (data is never wiped)', () => {
+    const file = tmpFile();
+    fs.mkdirSync(file); // reading a directory throws an I/O error (EISDIR)
+    assert.throws(() => createProgressStore(file));
+    assert.ok(fs.statSync(file).isDirectory(), 'left untouched');
 });
 
 test('caps list sizes', () => {

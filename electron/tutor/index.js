@@ -80,10 +80,17 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
         getContext: () => buildSnapshot(progress.getSummary()),
     });
 
-    // Only accept IPC from our own local pages
+    // Only accept IPC from the app's own pages (not any file:// page or remote content)
+    const rootLower = path.normalize(appRoot).toLowerCase();
     const trusted = (event) => {
-        const url = event.senderFrame?.url || '';
-        return url.startsWith('file://');
+        try {
+            const url = new URL(event.senderFrame?.url || '');
+            if (url.protocol !== 'file:') return false;
+            const filePath = path.normalize(decodeURIComponent(url.pathname).replace(/^\/([A-Za-z]:)/, '$1'));
+            return filePath.toLowerCase().startsWith(rootLower);
+        } catch (_) {
+            return false;
+        }
     };
     const handle = (channel, fn) => ipcMain.handle(channel, (event, ...args) => {
         if (!trusted(event)) return { error: 'FORBIDDEN' };
@@ -94,6 +101,8 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     });
 
     handle('tutor:send', async (text) => {
+        // A second message while one is in flight must not wipe the first one's navigation/plan card
+        if (agent.isBusy()) return { error: 'BUSY' };
         pendingNav = null;
         planCard = null;
         const result = await agent.send(text);
@@ -106,7 +115,9 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
             setTimeout(() => {
                 const win = getWindow();
                 if (win && !win.isDestroyed()) {
-                    win.loadFile(path.join(appRoot, nav.page), { query: nav.query });
+                    Promise.resolve()
+                        .then(() => win.loadFile(path.join(appRoot, nav.page), { query: nav.query }))
+                        .catch((e) => console.error('[Tutor] Navigation failed:', nav.page, e.message));
                 }
             }, NAV_DELAY_MS);
         }

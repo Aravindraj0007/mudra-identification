@@ -222,3 +222,19 @@ test('end-to-end with the real Python LangGraph service', { skip: !fs.existsSync
         client.stop();
     }
 });
+
+test('a stopped process exiting late does not fail requests sent to its replacement', async () => {
+    let key = 'one';
+    const { spawnImpl, spawned } = fakeSpawn((req, n) => (n === 2 && req.method === 'slow' ? undefined : { ok: true, result: { n } }));
+    const client = createPlannerClient({ resolveCommand: cmd, spawnImpl, getEnv: () => ({ GEMINI_API_KEY: key }), logger: silent });
+    await client.request('ping');
+    const oldChild = spawned[0].child;
+    oldChild.kill = () => {}; // simulate an old process that exits only later
+    key = 'two';
+    const pending = client.request('slow'); // goes to the new process, answered later
+    await new Promise(r => setTimeout(r, 20));
+    oldChild.emit('exit', 0); // late exit of the stopped process
+    spawned[1].child.stdout.write(JSON.stringify({ id: 2, ok: true, result: { late: true } }) + '\n');
+    assert.deepEqual(await pending, { late: true });
+    client.stop();
+});

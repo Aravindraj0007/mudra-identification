@@ -36,9 +36,12 @@ function createProgressStore(filePath, {
     let data = load();
 
     function load() {
+        if (!fs.existsSync(filePath)) return emptyData();
+        // I/O errors (file locked, no permission) are NOT corruption: let them surface instead of
+        // starting empty, because the next save would then overwrite the student's real data.
+        const text = fs.readFileSync(filePath, 'utf8');
         try {
-            if (!fs.existsSync(filePath)) return emptyData();
-            const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+            const parsed = JSON.parse(text);
             if (!parsed || !Array.isArray(parsed.attempts)) throw new Error('bad shape');
             const arr = (v) => (Array.isArray(v) ? v : []);
             const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -54,7 +57,15 @@ function createProgressStore(filePath, {
                 pendingPlanWeek: typeof parsed.pendingPlanWeek === 'string' ? parsed.pendingPlanWeek : null,
             };
         } catch (e) {
-            try { fs.renameSync(filePath, `${filePath}.bak`); } catch (_) { /* ignore */ }
+            // Genuinely corrupt: keep every corrupt copy (timestamped) so nothing is ever overwritten
+            const backup = `${filePath}.corrupt-${now()}`;
+            try {
+                fs.renameSync(filePath, backup);
+                console.error(`[Progress] ${filePath} was corrupt (${e.message}); saved a copy as ${backup} and started fresh.`);
+            } catch (renameErr) {
+                console.error(`[Progress] ${filePath} is corrupt and could not be backed up: ${renameErr.message}`);
+                throw renameErr; // never overwrite data we could not preserve
+            }
             return emptyData();
         }
     }

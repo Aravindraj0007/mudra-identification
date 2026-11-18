@@ -152,6 +152,7 @@ function createAgent({
 
     return {
         send,
+        isBusy: () => busy,
         getTranscript: () => transcript.slice(),
         reset: () => { contents = []; transcript = []; },
         _contents: () => contents,

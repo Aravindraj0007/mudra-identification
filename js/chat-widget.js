@@ -245,14 +245,15 @@
         }
         const list = el('ul', 'plan-card-days');
         card.plan.days.forEach(day => {
-            const items = (day.items || []).map(i => `${ACTIVITY_NAMES[i.activity] || i.activity}: ${i.mudras.join(', ')} (${i.minutes} min)`);
+            const items = (day.items || []).map(i => `${ACTIVITY_NAMES[i.activity] || i.activity}: ${(Array.isArray(i.mudras) ? i.mudras : []).join(', ')} (${i.minutes} min)`);
             const li = el('li');
             li.appendChild(el('strong', null, (DAY_NAMES[day.day - 1] || `Day ${day.day}`) + ' '));
             li.appendChild(document.createTextNode(items.length ? items.join(' · ') : 'Rest day'));
             list.appendChild(li);
         });
         box.appendChild(list);
-        if (card.source === 'template') box.appendChild(el('p', 'plan-card-note', 'Standard plan (AI drafting was unavailable).'));
+        if (card.notice) box.appendChild(el('p', 'plan-card-note', card.notice));
+        else if (card.source === 'template') box.appendChild(el('p', 'plan-card-note', 'Standard plan (AI drafting was unavailable).'));
 
         const actions = el('div', 'plan-card-actions');
         const approve = el('button', 'plan-btn primary', 'Approve');
@@ -408,7 +409,8 @@
             if (plannerApi) {
                 plannerApi.getPending().then(p => {
                     if (p && p.status === 'awaiting_approval') renderPlanCard(p);
-                }).catch(() => {});
+                    else if (p && p.error) console.warn('Planner unavailable:', p.error);
+                }).catch((e) => console.warn('Could not restore pending plan:', e));
             }
             const openedByTutor = new URLSearchParams(window.location.search).get('tutor') === '1';
             if (openedByTutor) toggleChat(true);

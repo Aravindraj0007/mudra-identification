@@ -117,3 +117,53 @@ def test_protocol_handler(db, learner, catalog):
     assert res["ok"] and res["result"]["status"] == "awaiting_approval"
     json.dumps(res)  # everything sent to Electron must be JSON-serialisable
     assert handle(p, {"id": 5, "method": "get_state", "params": {"week_start": WEEK}})["result"]["status"] == "awaiting_approval"
+
+
+# ---- regression tests for review findings ----
+
+def test_non_object_requests_do_not_crash(db):
+    p = Planner(db, FakeDrafter())
+    for bad in ([], 5, None, "x"):
+        assert handle(p, bad) == {"id": None, "ok": False, "error": "Request must be a JSON object"}
+    assert handle(p, {"id": 9, "method": "ping", "params": [1]})["ok"] is False
+
+
+def test_start_does_not_overwrite_an_approved_plan(db, learner, catalog):
+    drafter = FakeDrafter(valid)
+    p = Planner(db, drafter)
+    p.start(start_params(learner, catalog))
+    approved = p.resume({"week_start": WEEK, "action": "approve"})
+    again = p.start(start_params(learner, catalog))
+    assert again["status"] == "approved" and again["resumed"] is True
+    assert again["plan"] == approved["plan"]
+    assert len(drafter.calls) == 1
+
+
+def test_failed_edit_keeps_the_previous_plan(db, learner, catalog):
+    drafter = FakeDrafter(valid, RuntimeError("quota"), RuntimeError("quota"))
+    p = Planner(db, drafter)
+    first = p.start(start_params(learner, catalog))
+    r = p.resume({"week_start": WEEK, "action": "edit", "feedback": "more camera"})
+    assert r["status"] == "awaiting_approval"
+    assert r["plan"] == first["plan"], "student keeps their plan, not a generic template"
+    assert r["source"] == "ai"
+    assert "Could not apply your changes" in r["notice"]
+
+
+def test_template_fallback_explains_why(db, learner, catalog):
+    r = Planner(db, FakeDrafter(RuntimeError("quota exceeded"), RuntimeError("quota exceeded"))).start(
+        start_params(learner, catalog))
+    assert r["source"] == "template"
+    assert "quota exceeded" in r["notice"]
+
+
+def test_stale_learner_names_are_ignored(db, learner, catalog):
+    learner["reviewDue"] = ["Renamed Mudra", "Pataka"]
+    learner["byStatus"]["learning"] = ["Ghost Name", "suchi"]
+    learner["mudras"]["Suchi"] = {"struggles": [{"finger": "ring"}, "bad"]}
+    drafter = FakeDrafter(valid)
+    r = Planner(db, drafter).start(start_params(learner, catalog))
+    names = [f["name"] for f in r["focus"]]
+    assert "Renamed Mudra" not in names and "Ghost Name" not in names
+    assert names[:2] == ["Pataka", "Suchi"]
+    assert r["source"] == "ai"

@@ -61,7 +61,8 @@ class Planner:
         if not catalog.get("single"):
             raise PlannerError("catalog.single is required")
         current = self._describe(cfg)
-        if current["status"] == "awaiting_approval" and not params.get("restart"):
+        # Never silently replace a pending or already approved plan; only an explicit restart does
+        if current["status"] in ("awaiting_approval", "approved") and not params.get("restart"):
             return {**current, "resumed": True}
 
         self.checkpointer.delete_thread(cfg["configurable"]["thread_id"])
@@ -91,10 +92,14 @@ class Planner:
         return self._describe(self._config(params.get("week_start")))
 
 
-def handle(planner: Planner, request: dict[str, Any]) -> dict[str, Any]:
+def handle(planner: Planner, request: Any) -> dict[str, Any]:
+    if not isinstance(request, dict):
+        return {"id": None, "ok": False, "error": "Request must be a JSON object"}
     rid = request.get("id")
     method = request.get("method")
     params = request.get("params") or {}
+    if not isinstance(params, dict):
+        return {"id": rid, "ok": False, "error": "params must be an object"}
     handlers: dict[str, Callable[[dict], Any]] = {
         "ping": lambda p: {"pong": True},
         "start": planner.start,
@@ -113,6 +118,9 @@ def handle(planner: Planner, request: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
+    # Pipes default to the ANSI code page on Windows; the protocol is UTF-8
+    sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+    sys.stdout.reconfigure(encoding="utf-8")
     db_path = os.environ.get("PLANNER_DB") or os.path.join(os.getcwd(), "planner-checkpoints.sqlite")
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
@@ -130,6 +138,12 @@ def main() -> None:
             except json.JSONDecodeError:
                 print(json.dumps({"id": None, "ok": False, "error": "Invalid JSON"}), flush=True)
                 continue
-            print(json.dumps(handle(planner, request)), flush=True)
+            try:
+                response = handle(planner, request)
+            except Exception as e:  # last line of defence: one bad request must not kill the service
+                print(f"[planner] unhandled error: {e!r}", file=sys.stderr, flush=True)
+                response = {"id": request.get("id") if isinstance(request, dict) else None,
+                            "ok": False, "error": "Planner failed"}
+            print(json.dumps(response), flush=True)
     finally:
         planner.close()

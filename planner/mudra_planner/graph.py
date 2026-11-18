@@ -13,6 +13,7 @@ checkpointer the pause survives app restarts.
 """
 from __future__ import annotations
 
+import sys
 from typing import Any, Literal, Optional, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -40,6 +41,9 @@ class PlanState(TypedDict, total=False):
     attempts: int
     feedback: str
     source: Literal["ai", "template"]
+    previous_draft: Optional[dict[str, Any]]   # plan shown before an edit request
+    previous_source: str
+    notice: str                                # why the shown plan is not a fresh AI draft
     # outputs
     plan: Optional[dict[str, Any]]
     status: Literal["drafting", "awaiting_approval", "approved", "cancelled"]
@@ -67,13 +71,17 @@ def build_graph(drafter: Optional[Drafter], checkpointer=None):
             })
             return {"draft": draft, "attempts": attempts}
         except Exception as e:  # network / quota / schema problems -> counts as a failed draft
+            print(f"[planner] draft attempt {attempts} failed: {e!r}", file=sys.stderr, flush=True)
             return {"draft": None, "attempts": attempts, "errors": [f"Drafting failed: {e}"]}
 
     def validate_node(state: PlanState) -> dict:
         if state.get("draft") is None:
             return {}
         clean, errors = validate_plan(state["draft"], state["focus"], state["catalog"], state["minutes_per_day"])
-        return {"draft": clean, "errors": errors, "source": "ai"}
+        update = {"draft": clean, "errors": errors, "source": "ai"}
+        if not errors:
+            update.update({"notice": "", "previous_draft": None})
+        return update
 
     def route_after_validate(state: PlanState) -> str:
         if state.get("draft") is not None and not state.get("errors"):
@@ -81,23 +89,31 @@ def build_graph(drafter: Optional[Drafter], checkpointer=None):
         return "draft" if state.get("attempts", 0) < MAX_DRAFTS else "fallback"
 
     def fallback_node(state: PlanState) -> dict:
+        reason = "; ".join(state.get("errors") or [])[:300] or "the AI draft was not usable"
+        if state.get("previous_draft"):
+            # An edit round failed: keep the plan the student already had instead of a generic template
+            return {"draft": state["previous_draft"], "source": state.get("previous_source") or "ai",
+                    "previous_draft": None,
+                    "notice": f"Could not apply your changes ({reason}). Showing your previous plan."}
         plan = fallback_plan(state["focus"], state["catalog"], state["minutes_per_day"])
-        return {"draft": plan, "source": "template"}
+        return {"draft": plan, "source": "template", "notice": f"AI drafting unavailable: {reason}"}
 
     def review_node(state: PlanState) -> dict:
         decision = interrupt({
             "plan": state["draft"],
             "focus": state["focus"],
             "source": state.get("source", "ai"),
+            "notice": state.get("notice") or "",
             "week_start": state.get("week_start"),
         })
         action = (decision or {}).get("action")
         if action == "approve":
             return {"status": "approved"}
         if action == "edit":
-            # Student feedback starts a fresh round of drafting
+            # Student feedback starts a fresh round of drafting; remember the current plan as a fallback
             return {"status": "drafting", "feedback": str((decision or {}).get("feedback") or "")[:500],
-                    "attempts": 0, "errors": []}
+                    "attempts": 0, "errors": [], "previous_draft": state["draft"],
+                    "previous_source": state.get("source", "ai")}
         return {"status": "cancelled"}
 
     def route_after_review(state: PlanState) -> str:

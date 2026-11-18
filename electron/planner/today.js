@@ -47,7 +47,8 @@ function todaySession(plan, data, now = Date.now()) {
     const todayAttempts = (data.attempts || []).filter(a => sameLocalDay(a.ts, now));
     const todayActs = (data.activities || []).filter(a => sameLocalDay(a.ts, now));
 
-    const items = (day.items || []).map(item => {
+    const items = (day.items || []).filter(i => i && typeof i === 'object').map(raw => {
+        const item = { ...raw, mudras: Array.isArray(raw.mudras) ? raw.mudras : [] };
         const touches = (list) => list.some(m => item.mudras.includes(m));
         let done;
         if (item.activity === 'ghost') {
