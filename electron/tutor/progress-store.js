@@ -9,7 +9,7 @@ const { computeLearner, describeActivity } = require('./learner-model');
 const { writeFileAtomic } = require('./safe-write');
 const { todaySession, weekStartFor } = require('../planner/today');
 
-const CAPS = { attempts: 2000, quizzes: 200, notes: 100, activities: 3000, plans: 20 };
+const CAPS = { attempts: 2000, quizzes: 200, notes: 100, activities: 3000, plans: 20, interventions: 300 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVITY_TYPES = ['library_view', 'live_detect', 'flashcard', 'quiz_question', 'sequence'];
 const LEVELS = ['beginner', 'intermediate', 'advanced'];
@@ -17,8 +17,10 @@ const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 const emptyData = () => ({
     version: 3, attempts: [], quizzes: [], notes: [], activities: [], struggles: {}, profile: {},
-    plans: [], pendingPlanWeek: null,
+    plans: [], pendingPlanWeek: null, coach: { enabled: true, interventions: [] },
 });
+
+const OUTCOMES = ['pending', 'helped', 'not_helped', 'unknown', 'accepted', 'n/a'];
 
 function localDateKey(ts) {
     const d = new Date(ts);
@@ -55,6 +57,12 @@ function createProgressStore(filePath, {
                 profile: obj(parsed.profile),
                 plans: arr(parsed.plans),
                 pendingPlanWeek: typeof parsed.pendingPlanWeek === 'string' ? parsed.pendingPlanWeek : null,
+                coach: {
+                    enabled: obj(parsed.coach).enabled !== false,
+                    // A cue still 'pending' when the app closed was never verified
+                    interventions: arr(obj(parsed.coach).interventions)
+                        .map(i => (i && i.outcome === 'pending' ? { ...i, outcome: 'unknown' } : i)),
+                },
             };
         } catch (e) {
             // Genuinely corrupt: keep every corrupt copy (timestamped) so nothing is ever overwritten
@@ -188,6 +196,96 @@ function createProgressStore(filePath, {
         return todaySession(getPlanForWeek(weekStartFor(now())), data, now());
     }
 
+    // ---- Live coach (interventions and their verified outcomes) ----
+
+    let ivCounter = 0;
+    function recordIntervention(iv = {}) {
+        const item = {
+            id: `c${now().toString(36)}${(ivCounter++).toString(36)}`,
+            type: cleanText(iv.type, 30),
+            mudra: cleanMudra(iv.mudra) || 'unknown',
+            strategy: cleanText(iv.strategy, 30),
+            source: iv.source === 'llm' ? 'llm' : 'rules',
+            message: cleanText(iv.message, 200),
+            outcome: OUTCOMES.includes(iv.outcome) ? iv.outcome : 'n/a',
+            latencyMs: Math.max(0, Math.round(Number(iv.latencyMs) || 0)),
+            ts: Number.isFinite(iv.ts) ? iv.ts : now(),
+        };
+        if (FINGERS.includes(iv.finger)) item.finger = iv.finger;
+        if (iv.issue === 'too_bent' || iv.issue === 'too_straight') item.issue = iv.issue;
+        if (iv.confusedWith) item.confusedWith = cleanMudra(iv.confusedWith);
+        const list = data.coach.interventions;
+        list.push(item);
+        if (list.length > CAPS.interventions) list.splice(0, list.length - CAPS.interventions);
+        save();
+        return { ...item };
+    }
+
+    function findIntervention(id) {
+        return data.coach.interventions.find(i => i.id === id) || null;
+    }
+
+    function setInterventionOutcome(id, outcome) {
+        const iv = findIntervention(id);
+        if (!iv || !OUTCOMES.includes(outcome)) return { ok: false };
+        iv.outcome = outcome;
+        iv.resolvedAt = now();
+        save();
+        return { ok: true };
+    }
+
+    function markInterventionAction(id, action) {
+        const iv = findIntervention(id);
+        if (!iv) return { ok: false };
+        iv.action = cleanText(action, 20);
+        save();
+        return { ok: true };
+    }
+
+    function getInterventions({ mudra = null, since = 0 } = {}) {
+        const m = mudra ? cleanMudra(mudra) : null;
+        return data.coach.interventions.filter(i => i.ts >= since && (!m || i.mudra === m)).map(i => ({ ...i }));
+    }
+
+    const isCoachEnabled = () => data.coach.enabled !== false;
+    function setCoachEnabled(on) {
+        data.coach.enabled = Boolean(on);
+        save();
+        return { ok: true, enabled: data.coach.enabled };
+    }
+
+    /** Per-mudra coach results for the last 7 days (shared with the tutor and the planner). */
+    function coachSummary() {
+        const since = now() - 7 * DAY_MS;
+        const per = {};
+        for (const i of data.coach.interventions) {
+            if (i.ts < since || i.type === 'breakthrough' || i.type === 'replan') continue;
+            const m = (per[i.mudra] ||= { cues: 0, helped: 0, notHelped: 0, issues: {}, failedStrategies: [] });
+            m.cues++;
+            if (i.outcome === 'helped') m.helped++;
+            if (i.outcome === 'not_helped') {
+                m.notHelped++;
+                if (i.strategy && !m.failedStrategies.includes(i.strategy)) m.failedStrategies.push(i.strategy);
+            }
+            const issue = i.finger ? `${i.finger} ${(i.issue || 'off').replace('_', ' ')}`
+                : i.confusedWith ? `turns into ${i.confusedWith}` : i.type.replace('_', ' ');
+            m.issues[issue] = (m.issues[issue] || 0) + 1;
+        }
+        for (const m of Object.values(per)) {
+            m.mainIssue = Object.entries(m.issues).sort((a, b) => b[1] - a[1])[0][0];
+            delete m.issues;
+        }
+        return { enabled: isCoachEnabled(), perMudra: per };
+    }
+
+    /** Mudras the quick cues could not fix this week: the planner gives them priority. */
+    function getCoachFlags(minNotHelped = 2) {
+        return Object.entries(coachSummary().perMudra)
+            .filter(([, m]) => m.notHelped >= minNotHelped)
+            .sort((a, b) => b[1].notHelped - a[1].notHelped)
+            .map(([name, m]) => ({ name, reason: `live coach: ${m.mainIssue}; quick cues did not help (${m.notHelped}x)` }));
+    }
+
     function streakDays() {
         const days = new Set([...data.attempts, ...data.quizzes, ...data.activities].map(x => localDateKey(x.ts)));
         if (days.size === 0) return 0;
@@ -246,6 +344,7 @@ function createProgressStore(filePath, {
             recentNotes: data.notes.slice(-3).map(fmt),
             todaySession: getTodaySession(),
             planAwaitingApproval: data.pendingPlanWeek === weekStartFor(now()),
+            coach: coachSummary(),
         };
     }
 
@@ -253,6 +352,8 @@ function createProgressStore(filePath, {
         recordAttempt, recordActivity, recordQuiz, recordStruggles, saveNote,
         getProfile, updateProfile, getSummary,
         savePlan, getPlanForWeek, setPendingPlanWeek, getPendingPlanWeek, getTodaySession,
+        recordIntervention, setInterventionOutcome, markInterventionAction, getInterventions,
+        isCoachEnabled, setCoachEnabled, getCoachFlags,
         _data: () => data,
     };
 }

@@ -35,6 +35,8 @@ function createPlannerService({ client, progress, knowledge, now = () => Date.no
                     byStatus: summary.learner.byStatus,
                     mudras: summary.learner.mudras,
                     reviewDue: summary.learner.reviewDue,
+                    // Mudras the live coach could not fix with quick cues get priority
+                    coachFlags: progress.getCoachFlags ? progress.getCoachFlags() : [],
                 },
                 catalog: { single: knowledge.listNames('single'), double: knowledge.listNames('double') },
             });

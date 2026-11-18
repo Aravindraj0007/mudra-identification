@@ -86,3 +86,15 @@ def test_validator_survives_malformed_items(catalog):
     assert "must be a list of names" in text
     assert text.count("at least 1 whole minute") == 2
     assert "'items' must be a list" in text
+
+
+def test_coach_flagged_mudras_come_first(learner, catalog):
+    learner = {**learner, "coachFlags": [
+        {"name": "pataka", "reason": "live coach: ring too bent; quick cues did not help (2x)"},
+        {"name": "NotAMudra", "reason": "stale"},
+        "garbage",
+    ]}
+    focus = select_focus(learner, {"level": "beginner"}, catalog)
+    assert focus[0] == {"name": "Pataka", "reason": "live coach: ring too bent; quick cues did not help (2x)"}
+    assert "NotAMudra" not in names(focus)
+    assert len(focus) <= 5

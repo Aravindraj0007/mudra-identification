@@ -116,8 +116,9 @@ const MAX_FRAMES = 20;
 function createLiveState({ now = () => Date.now() } = {}) {
     const state = { recent: [] };
 
+    /** Returns the sanitised frame (or null when the payload is invalid). */
     function update(p) {
-        if (!p || typeof p !== 'object') return;
+        if (!p || typeof p !== 'object') return null;
         const fingers = Array.isArray(p.fingers) && p.fingers.length >= 5 && p.fingers.slice(0, 5).every(Number.isFinite)
             ? p.fingers.slice(0, 5)
             : null;
@@ -132,6 +133,7 @@ function createLiveState({ now = () => Date.now() } = {}) {
         };
         state.recent.push(frame);
         if (state.recent.length > MAX_FRAMES) state.recent.shift();
+        return frame;
     }
 
     return { update, frames: () => state.recent, latest: () => state.recent[state.recent.length - 1] || null };

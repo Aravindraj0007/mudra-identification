@@ -61,6 +61,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
         today: () => ipcRenderer.invoke('planner:today'),
     },
 
+    // Live coach: nudges pushed from the main process while practising
+    coach: {
+        /** @returns {() => void} unsubscribe */
+        onNudge: (callback) => {
+            const listener = (_event, nudge) => callback(nudge);
+            ipcRenderer.on('coach:nudge', listener);
+            return () => ipcRenderer.removeListener('coach:nudge', listener);
+        },
+        /** @param {{id: string, action: 'ask_tutor'|'replan'}} choice */
+        act: (choice) => ipcRenderer.invoke('coach:act', choice),
+        setEnabled: (on) => ipcRenderer.invoke('coach:setEnabled', on),
+        getStatus: () => ipcRenderer.invoke('coach:getStatus'),
+    },
+
     // Student profile (name, level, goals, language)
     profile: {
         get: () => ipcRenderer.invoke('profile:get'),

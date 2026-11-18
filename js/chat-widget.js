@@ -68,6 +68,7 @@
                         <button id="chat-key-remove" type="button">Remove</button>
                     </div>
                     <p id="chat-key-status" class="chat-settings-status"></p>
+                    <label class="chat-settings-toggle"><input id="chat-coach-toggle" type="checkbox"> Live coach tips while practising</label>
                     <button id="chat-reset" type="button" class="chat-link-btn">Start a new conversation</button>
                 </div>
 
@@ -122,6 +123,8 @@
     const keyRemove = $('chat-key-remove');
     const keyStatus = $('chat-key-status');
     const resetBtn = $('chat-reset');
+    const coachToggle = $('chat-coach-toggle');
+    const coachApi = window.electronAPI && window.electronAPI.coach;
 
     let isOpen = false;
     let sending = false;
@@ -309,7 +312,10 @@
     function toggleSettings(show) {
         const visible = show === undefined ? settingsPanel.classList.contains('hidden') : show;
         settingsPanel.classList.toggle('hidden', !visible);
-        if (visible) refreshStatus();
+        if (visible) {
+            refreshStatus();
+            if (coachApi) coachApi.getStatus().then(c => { coachToggle.checked = !!(c && c.enabled); }).catch(() => {});
+        }
     }
 
     // ============================================================
@@ -395,11 +401,33 @@
         await tutorApi.clearApiKey();
         await refreshStatus();
     });
+    if (coachApi) {
+        coachToggle.addEventListener('change', () => coachApi.setEnabled(coachToggle.checked));
+    } else {
+        coachToggle.closest('label').style.display = 'none';
+    }
     resetBtn.addEventListener('click', async () => {
         await tutorApi.reset();
         messagesContainer.querySelectorAll('.message-bubble:not(.welcome), .chat-tool-note').forEach(el => el.remove());
         toggleSettings(false);
     });
+
+    // Small API for other scripts on the page (the live coach hands questions and plans to the tutor)
+    window.MudraTutorChat = {
+        open: () => toggleChat(true),
+        ask(text) {
+            if (typeof text !== 'string' || !text.trim()) return;
+            toggleChat(true);
+            chatInput.value = text.slice(0, 500);
+            sendMessage();
+        },
+        showPlan(card) {
+            if (!plannerApi || !card) return;
+            toggleChat(true);
+            addNote('Coach drafted a new weekly plan');
+            renderPlanCard(card);
+        },
+    };
 
     (async function init() {
         try {

@@ -12,6 +12,9 @@ const { TOOL_DECLARATIONS, createToolExecutor, createLiveState } = require('./to
 const { createAgent } = require('./agent');
 const { createConfig } = require('./config');
 const { buildSnapshot } = require('./learner-model');
+const { createObserver } = require('../coach/detectors');
+const { createDecider } = require('../coach/decide');
+const { createCoach } = require('../coach/coach');
 
 const NAV_DELAY_MS = 1500;
 
@@ -78,6 +81,25 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
         model,
         // Personalisation: a fresh student snapshot goes into the system prompt every turn
         getContext: () => buildSnapshot(progress.getSummary()),
+    });
+
+    // Live coach: watches practice frames/attempts and steps in on its own (see electron/coach)
+    const plannerInstalled = Boolean(resolvePlannerCommand(appRoot));
+    const coach = createCoach({
+        observer: createObserver({ knowledge, normalize: normalizeMudraName }),
+        decider: createDecider({ getApiKey: config.getApiKey, model }),
+        store: progress,
+        knowledge,
+        normalize: normalizeMudraName,
+        getLearner: (mudra) => {
+            const s = progress.getSummary();
+            return { name: s.profile?.name, level: s.profile?.level, status: s.learner.mudras[mudra]?.status || 'new' };
+        },
+        replan: plannerInstalled ? () => planner.start({ restart: true }) : null,
+        emit: (nudge) => {
+            const win = getWindow();
+            if (win && !win.isDestroyed()) win.webContents.send('coach:nudge', nudge);
+        },
     });
 
     // Only accept IPC from the app's own pages (not any file:// page or remote content)
@@ -148,12 +170,32 @@ function registerTutor({ ipcMain, app, safeStorage, getWindow, appRoot }) {
     handle('planner:getPending', () => plannerCall(() => planner.getPending()));
     handle('planner:today', () => planner.today());
 
-    on('tutor:liveUpdate', (payload) => live.update(payload));
-    on('progress:recordAttempt', (a) => progress.recordAttempt(a));
+    handle('coach:act', async (args) => {
+        try {
+            return await coach.handleAction(String(args?.id || ''), String(args?.action || ''));
+        } catch (e) {
+            console.error('[Coach] action failed:', e.message);
+            return { error: e.message };
+        }
+    });
+    handle('coach:setEnabled', (on) => coach.setEnabled(on === true));
+    handle('coach:getStatus', () => ({ enabled: coach.isEnabled() }));
+
+    const safely = (label, fn) => {
+        try { fn(); } catch (e) { console.error(`[Coach] ${label}:`, e.message); }
+    };
+    on('tutor:liveUpdate', (payload) => {
+        const frame = live.update(payload);
+        if (frame) safely('frame', () => coach.observeFrame(frame));
+    });
+    on('progress:recordAttempt', (a) => {
+        const r = progress.recordAttempt(a);
+        if (r.ok) safely('attempt', () => coach.observeAttempt({ mudra: a.mudra, success: Boolean(a.success) }));
+    });
     on('progress:recordActivity', (a) => progress.recordActivity(a));
 
     console.log(`[Tutor] Ready (model ${model}, key source: ${config.status().source || 'none'}, ` +
-        `planner: ${resolvePlannerCommand(appRoot) ? 'available' : 'not installed'})`);
+        `planner: ${plannerInstalled ? 'available' : 'not installed'}, coach: ${coach.isEnabled() ? 'on' : 'off'})`);
 
     return { dispose: () => plannerClient.stop() };
 }

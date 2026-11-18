@@ -20,6 +20,7 @@ def select_focus(learner: dict[str, Any], profile: dict[str, Any], catalog: dict
                  max_focus: int = MAX_FOCUS) -> list[dict[str, str]]:
     """Pick up to `max_focus` mudras, in priority order:
 
+    0. flagged by the live coach (quick cues did not fix it this week)
     1. due for review (practiced/mastered but untouched for a week)
     2. currently learning, most finger struggles first
     3. practiced (push towards mastery)
@@ -51,6 +52,13 @@ def select_focus(learner: dict[str, Any], profile: dict[str, Any], catalog: dict
                  for s in (mudras.get(m) or {}).get("struggles") or [] if isinstance(s, dict)]
         return "struggling: " + ", ".join(parts) if parts else "currently learning"
 
+    coach_reasons = {}
+    for flag in learner.get("coachFlags") or []:
+        if isinstance(flag, dict) and flag.get("name"):
+            coach_reasons.setdefault(str(flag["name"]).lower(), str(flag.get("reason") or "flagged by the live coach")[:160])
+    coached = [(m, coach_reasons[m.lower()]) for m in in_catalog([f.get("name") for f in learner.get("coachFlags") or []
+                                                                  if isinstance(f, dict)])]
+
     review = [(m, "due for review") for m in in_catalog(learner.get("reviewDue"))]
     learning = sorted(in_catalog(by_status.get("learning")), key=lambda m: -_struggle_count(mudras.get(m, {})))
     learning = [(m, struggle_text(m)) for m in learning]
@@ -76,6 +84,7 @@ def select_focus(learner: dict[str, Any], profile: dict[str, Any], catalog: dict
                 seen_names.add(name)
 
     reserve = 1 if fresh else 0
+    take(coached, max_focus - reserve)
     take(review, max_focus - reserve)
     take(learning, max_focus - reserve)
     take(practiced, max_focus - reserve)

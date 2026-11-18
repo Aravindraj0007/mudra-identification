@@ -2312,3 +2312,86 @@ p {
 .chat-messages::-webkit-scrollbar-track {
     background: transparent;
 }
+/* ============================================================
+   LIVE COACH NUDGES (js/coach-toast.js)
+   ============================================================ */
+.coach-toast {
+    position: fixed;
+    top: 88px;
+    right: 24px;
+    z-index: 1100;
+    width: min(340px, calc(100vw - 32px));
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--color-dark);
+    color: var(--color-light);
+    border-left: 4px solid var(--color-secondary);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    font-family: var(--font-body);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.coach-toast.hidden {
+    opacity: 0;
+    transform: translateY(-8px);
+    pointer-events: none;
+}
+.coach-toast-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+.coach-toast-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-secondary-light);
+}
+.coach-toast-close {
+    background: none;
+    border: none;
+    color: var(--color-gray-light);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+}
+.coach-toast-msg {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+.coach-toast-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.coach-toast-btn {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: transparent;
+    color: var(--color-light);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+.coach-toast-btn.primary {
+    background: var(--color-secondary);
+    border-color: var(--color-secondary);
+    color: var(--color-dark);
+    font-weight: 600;
+}
+.coach-toast-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+.coach-toast-btn:focus-visible,
+.coach-toast-close:focus-visible {
+    outline: 2px solid var(--color-secondary-light);
+    outline-offset: 2px;
+}
+.chat-settings-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    font-size: 0.85rem;
+}

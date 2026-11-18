@@ -160,6 +160,7 @@ function buildSnapshot(summary, { now = Date.now() } = {}) {
     const totalActivity = summary.totalAttempts + (summary.totalActivities || 0);
     if (totalActivity === 0) {
         lines.push('Brand-new student: no activity recorded yet.');
+        appendCoachLines(lines, summary);
         appendPlanLines(lines, summary);
         return lines.join('\n');
     }
@@ -184,8 +185,19 @@ function buildSnapshot(summary, { now = Date.now() } = {}) {
     if (summary.recentActivity?.length) lines.push(`Recent: ${summary.recentActivity.slice(-5).join('; ')}`);
     const note = summary.recentNotes?.[summary.recentNotes.length - 1];
     if (note) lines.push(`Last session note: ${note.summary}`);
+    appendCoachLines(lines, summary);
     appendPlanLines(lines, summary);
     return lines.join('\n');
+}
+
+/** What the live coach saw this week, so the tutor can follow up without asking. */
+function appendCoachLines(lines, summary) {
+    const per = summary.coach?.perMudra || {};
+    const items = Object.entries(per).sort((a, b) => b[1].cues - a[1].cues).slice(0, 4).map(([name, m]) => {
+        const failed = m.failedStrategies.length ? `; did not work: ${m.failedStrategies.join(', ')}` : '';
+        return `${name}: ${m.mainIssue} (${m.cues} cue(s), ${m.helped} helped${failed})`;
+    });
+    if (items.length) lines.push(`Live coach this week: ${items.join('; ')}. If they ask about these, try a different explanation than the ones that did not work.`);
 }
 
 function appendPlanLines(lines, summary) {
