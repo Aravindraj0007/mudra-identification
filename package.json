@@ -106,5 +106,8 @@
     "compression": "maximum",
     "removePackageScripts": true,
     "npmRebuild": false
+  },
+  "allowScripts": {
+    "electron@28.3.3": true
   }
 }
